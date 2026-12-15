@@ -31,7 +31,7 @@ The app has the settings, and does not need to keep running. If previews do not 
 
 ## Updating the icons
 
-macOS caches thumbnails, so existing files keep their old icons after installing the app or changing its settings. To regenerate them:
+macOS caches thumbnails, so existing files keep their old icons after installing the app or changing its settings. To regenerate them, press "Refresh Icons" in the app, or run the same commands by hand:
 
 ```sh
 qlmanage -r cache

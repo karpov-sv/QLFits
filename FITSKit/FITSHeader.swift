@@ -33,6 +33,32 @@ public struct FITSCard {
         }
     }
 
+    private init(raw: String, key: String, value: String, comment: String) {
+        (self.raw, self.key, self.value, self.comment) = (raw, key, value, comment)
+    }
+
+    /// This record with the text of a following CONTINUE one added, if that is what it is.
+    func continued(by next: FITSCard) -> FITSCard? {
+        guard next.key == "CONTINUE", let value = value, value.hasSuffix("&"), raw.contains("'") else { return nil }
+        let text = next.raw.dropFirst(8).drop { $0 == " " }
+        guard text.first == "'" else { return nil }
+
+        // Up to the closing quote, as doubled ones are a part of the text
+        var end = text.index(after: text.startIndex)
+        while end < text.endIndex {
+            if text[end] == "'" {
+                let after = text.index(after: end)
+                guard after < text.endIndex, text[after] == "'" else { break }
+                end = after
+            }
+            end = text.index(after: end)
+        }
+        let quoted = end < text.endIndex ? text[...end] : text[...]
+        let note = text[quoted.endIndex...].drop { $0 == " " || $0 == "/" }.trimmingCharacters(in: .whitespaces)
+        return FITSCard(raw: raw, key: key, value: value.dropLast() + Self.unquote(String(quoted)),
+                        comment: [comment, note].filter { !$0.isEmpty }.joined(separator: " "))
+    }
+
     private static func unquote(_ value: String) -> String {
         guard value.hasPrefix("'"), value.count >= 2 else { return value.trimmingCharacters(in: .whitespaces) }
         let inner = value.dropFirst().dropLast(value.hasSuffix("'") ? 1 : 0)
@@ -49,12 +75,24 @@ extension String {
 }
 
 public struct FITSHeader {
+    /// The records, with long strings split over several of them put together.
     public let cards: [FITSCard]
+    /// Number of the records as they are in the file.
+    public let recordCount: Int
     private let index: [String: Int]
 
     init(cards: [FITSCard]) {
-        self.cards = cards
-        index = Dictionary(cards.enumerated().map { ($1.key.uppercased(), $0) }, uniquingKeysWith: { first, _ in first })
+        recordCount = cards.count
+        var joined: [FITSCard] = []
+        for card in cards {
+            if let whole = joined.last?.continued(by: card) {
+                joined[joined.count - 1] = whole
+            } else {
+                joined.append(card)
+            }
+        }
+        self.cards = joined
+        index = Dictionary(joined.enumerated().map { ($1.key.uppercased(), $0) }, uniquingKeysWith: { first, _ in first })
     }
 
     /// The value of a keyword as text; nil when absent or blank.

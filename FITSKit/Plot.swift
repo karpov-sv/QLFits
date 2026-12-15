@@ -8,6 +8,8 @@ public struct Plot {
         public var x: [Double]
         public var y: [Double]
         public var error: [Double]?
+        /// Points the file marks as bad: shown dimmed, and not taken into account for the range.
+        public var isFlagged = false
 
         init(x: [Double], y: [Double], error: [Double]? = nil) {
             self.x = x
@@ -104,7 +106,7 @@ extension FITSFile {
         }
         guard var plot = plot else { return nil }
 
-        plot.series = plot.series.map(Self.cleaned).filter { $0.x.count > 1 }
+        plot.series = plot.series.map(Self.cleaned).filter { $0.x.count > 1 || $0.isFlagged && !$0.x.isEmpty }
         return plot.series.isEmpty ? nil : plot
     }
 
@@ -116,8 +118,10 @@ extension FITSFile {
             range = first..<min(last + 1, range.upperBound)
         }
         let good = range.filter { series.x[$0].isFinite && series.y[$0].isFinite }
-        return Plot.Series(x: good.map { series.x[$0] }, y: good.map { series.y[$0] },
-                           error: series.error.map { error in good.map { error[$0] } })
+        var result = Plot.Series(x: good.map { series.x[$0] }, y: good.map { series.y[$0] },
+                                 error: series.error.map { error in good.map { error[$0] } })
+        result.isFlagged = series.isFlagged
+        return result
     }
 
     // MARK: Images
@@ -315,11 +319,32 @@ extension FITSFile {
         if let time = find(Self.timeNames, in: scalars), let flux = find(Self.brightnessNames, in: scalars) {
             let error = find(["\(flux.normalizedName)_err", "\(flux.normalizedName)err", "error", "err", "\(flux.normalizedName)_error"], in: scalars)
             let series = try tableSeries(hdu, rows: rows, x: time, y: flux, error: error)
-            return Plot(kind: "Light curve", series: series, style: .points,
-                        xLabel: Self.label(time.name, unit: time.unit), yLabel: Self.label(flux.name, unit: flux.unit),
-                        invertedY: flux.normalizedName.hasPrefix("mag"))
+            var plot = Plot(kind: "Light curve", series: series, style: .points,
+                            xLabel: Self.label(time.name, unit: time.unit), yLabel: Self.label(flux.name, unit: flux.unit),
+                            invertedY: flux.normalizedName.hasPrefix("mag"))
+            if let quality = find(["quality", "sap_quality"], in: scalars), let all = series.first {
+                separateFlagged(&plot, all, flags: try readColumn(quality, of: hdu, count: all.y.count))
+            }
+            return plot
         }
         return nil
+    }
+
+    /// Splits a light curve into good and bad points, by the flags of Kepler and TESS: zero is good.
+    private func separateFlagged(_ plot: inout Plot, _ series: Plot.Series, flags: [Double]) {
+        let measured = series.y.indices.filter { series.x[$0].isFinite && series.y[$0].isFinite }
+        let bad = measured.filter { flags[$0] != 0 }
+        // With most of the points flagged the column must mean something else
+        guard !bad.isEmpty, bad.count * 2 < measured.count else { return }
+
+        func part(_ indices: [Int]) -> Plot.Series {
+            Plot.Series(x: indices.map { series.x[$0] }, y: indices.map { series.y[$0] },
+                        error: series.error.map { error in indices.map { error[$0] } })
+        }
+        var flagged = part(bad)
+        flagged.isFlagged = true
+        plot.series = [flagged, part(measured.filter { flags[$0] == 0 })]
+        plot.notes.append("\(bad.count) points with quality flags are dimmed")
     }
 
     /// Either one series from scalar cells, or one per row from cells holding whole arrays.

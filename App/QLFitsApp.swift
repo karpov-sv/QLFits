@@ -43,6 +43,13 @@ struct SettingsView: View {
                 }
                 Toggle("Dark objects on white", isOn: $inverted)
             }
+            VStack(alignment: .leading, spacing: 4) {
+                Button("Refresh Icons") { IconCache.refresh() }
+                Text("Existing icons keep their old look until refreshed. This restarts the Finder.")
+                    .font(.callout)
+                    .foregroundColor(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             Divider()
             Text("If nothing happens, enable both QLFits 4 extensions in System Settings, and disable other FITS previewers there.")
                 .font(.callout)

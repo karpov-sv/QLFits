@@ -102,7 +102,7 @@ public struct PreviewPage {
         return """
         <section><h2><span class="number">HDU \(hdu.index)</span>\(title) <span class="kind">\(kind)</span></h2>
         \(content)\(notes.isEmpty ? "" : note(notes))
-        <details\(isOpen ? " open" : "")><summary>Header, \(hdu.header.cards.count) records</summary><div\(limited ? " class=\"limited\"" : "")>\(header(hdu.header))</div></details>
+        <details\(isOpen ? " open" : "")><summary>Header, \(hdu.header.recordCount) records</summary><div\(limited ? " class=\"limited\"" : "")>\(header(hdu.header))</div></details>
         </section>
         """
     }
@@ -123,8 +123,17 @@ public struct PreviewPage {
                   let png = pngData(image) else { return ("", ["Cannot draw the image"]) }
             let source = attach(png, "hdu\(hdu.index).png")
             let small = max(plane.width, plane.height) < 400
-            let tag = "<img src=\"\(source)\"\(small ? " class=\"small\"" : "") width=\"\(plane.width)\" height=\"\(plane.height)\">"
+            var tag = "<img src=\"\(source)\"\(small ? " class=\"small\"" : "") width=\"\(plane.width)\" height=\"\(plane.height)\">"
             var notes: [String] = []
+            if case .image(let axes, _) = hdu.content {
+                if let axis = SpectralAxis(hdu.header, axis: 1), axis.isExplicit, axes[0] >= 100 {
+                    tag = "<div class=\"spectral\">\(tag)\(Graph.axisSVG(axis, columns: axes[0]))</div>"
+                    if axis.label.isGuess { notes.append("no wavelength unit given, assumed from the values") }
+                } else if let axis = SpectralAxis(hdu.header, axis: 2), axis.isExplicit, axes[1] >= 100 {
+                    let ends = [1, Double(axes[1])].map { String(format: "%.6g", axis.value(pixel: $0)) }
+                    notes.append("\(axis.label.text) along the vertical axis: \(ends[0]) to \(ends[1])")
+                }
+            }
             if plane.planeCount > 1 { notes.append("plane \(plane.planeIndex + 1) of \(plane.planeCount)") }
             if plane.isIncomplete { notes.append("the file ends before the image does") }
             return (tag, notes)
@@ -184,10 +193,11 @@ public struct PreviewPage {
     .problem { color: #d1242f; }
     img { display: block; margin: 0 auto; max-width: 100%; height: auto; }
     img.small { width: auto; min-width: min(50%, 400px); max-height: 500px; image-rendering: pixelated; }
+    .spectral img { width: 100%; max-height: none; min-width: 0; } svg.axis { display: block; width: 100%; } .tick { stroke: var(--fg); }
     svg.plot { display: block; width: 100%; height: auto; margin-top: 6px; }
     svg text { fill: var(--fg); } .grid { stroke: var(--line); stroke-width: .7; } .frame { fill: none; stroke: var(--dim); }
     polyline { fill: none; stroke-width: 1; stroke-linejoin: round; } .line0 { stroke: var(--plot0); } .line1 { stroke: var(--plot1); }
-    .dots { fill: none; stroke: var(--plot0); stroke-width: 2.4; stroke-linecap: round; } .band { fill: var(--band); }
+    .dots { fill: none; stroke: var(--plot0); stroke-width: 2.4; stroke-linecap: round; } .dots.flagged { stroke: var(--dim); opacity: .35; } .band { fill: var(--band); }
     details { border-top: 1px solid var(--line); } h2 + details { border-top: 0; }
     summary { padding: 6px 10px; cursor: default; color: var(--dim); }
     table { border-collapse: collapse; font: 11px/1.45 ui-monospace, Menlo, monospace; margin: 0 10px 10px; }

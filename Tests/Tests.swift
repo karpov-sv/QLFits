@@ -124,6 +124,25 @@ final class Tests: XCTestCase {
         XCTAssertEqual(try XCTUnwrap(self.plot(url, hdu: 2)).series[0].x, wave)
     }
 
+    func testWavelengthsUnderImage() throws {
+        let pixels = (0..<20_000).map(Double.init)
+        let spectral = try write("a.fits") { self.image($0, [200, 100], pixels, ["CTYPE1  = 'WAVE'", "CRVAL1  = 4000.0", "CDELT1  = 10.0"], &$1) }
+        XCTAssertTrue(page(spectral).contains("class=\"axis\""))
+        XCTAssertTrue(page(spectral).contains(">5000</text>"))
+        let sky = try write("b.fits") { self.image($0, [200, 100], pixels, ["CTYPE1  = 'RA---TAN'", "CRVAL1  = 100.0", "CDELT1  = 0.1"], &$1) }
+        XCTAssertFalse(page(sky).contains("class=\"axis\""))
+        let bare = try write("c.fits") { self.image($0, [200, 100], pixels, ["CRVAL1  = 1000.0", "CDELT1  = 1.0"], &$1) }
+        XCTAssertFalse(page(bare).contains("class=\"axis\""))
+    }
+
+    func testAxisInversion() throws {
+        for cards in [["CTYPE1  = 'WAVE'", "CRVAL1  = 4000.0"], ["CTYPE1  = 'WAVE-LOG'", "CRVAL1  = 4000.0"], ["DC-FLAG = 1", "CRVAL1  = 3.6", "CDELT1  = 0.001"]] {
+            let url = try write(UUID().uuidString) { self.image($0, [100], self.flux, ["CRPIX1  = 5.0"] + (cards.count < 3 ? ["CDELT1  = 2.0"] : []) + cards, &$1) }
+            let axis = try XCTUnwrap(SpectralAxis(FITSFile(url: url).hdus[0].header, axis: 1))
+            XCTAssertEqual(axis.pixel(value: axis.value(pixel: 42)), 42, accuracy: 1e-6)
+        }
+    }
+
     func testImagesAreNotSpectra() throws {
         let url = try write { self.image($0, [100, 100], (0..<10_000).map(Double.init), ["CTYPE1  = 'RA---TAN'", "CRVAL1  = 10.0", "CDELT1  = 0.1"], &$1) }
         XCTAssertNil(try plot(url))
@@ -164,6 +183,21 @@ final class Tests: XCTestCase {
         XCTAssertEqual(try plot(url, hdu: 1)?.kind, "X-ray spectrum")
         XCTAssertEqual(try plot(url, hdu: 2)?.kind, "Light curve")
         XCTAssertNil(try plot(url, hdu: 3))
+    }
+
+    func testQualityFlags() throws {
+        let time = (0..<100).map(Double.init)
+        let flags = time.map { $0 < 10 ? 8.0 : 0 }, values = zip(flux, flags).map { $1 > 0 ? 1000 : $0 }
+        let url = try write {
+            self.table($0, [("TIME", "D", "d", time), ("FLUX", "E", "", values), ("QUALITY", "J", "", flags)], rows: 100, &$1)
+            self.table($0, [("TIME", "D", "d", time), ("FLUX", "E", "", values), ("QUALITY", "J", "", flags.map { 8 - $0 })], rows: 100, &$1)
+        }
+        let plot = try XCTUnwrap(self.plot(url, hdu: 1))
+        XCTAssertEqual(plot.series.map(\.isFlagged), [true, false])
+        XCTAssertEqual(plot.series.map(\.x.count), [10, 90])
+        XCTAssertFalse(Graph(plot, size: CGSize(width: 800, height: 400)).yTicks.contains { $0.label == "1000" })
+        // Mostly non-zero: not flags of bad data
+        XCTAssertEqual(try self.plot(url, hdu: 2)?.series.count, 1)
     }
 
     // MARK: Images
@@ -211,6 +245,18 @@ final class Tests: XCTestCase {
         XCTAssertTrue(html.contains("some &lt;b&gt;steps"))
         XCTAssertTrue(html.contains("ESO DET NAME"))
         XCTAssertTrue(html.contains("hdu0.png"))
+    }
+
+    func testLongStrings() throws {
+        let url = try write {
+            self.image($0, [4, 4], (0..<16).map(Double.init), ["LONGKEY = 'It''s a &' / first", "CONTINUE  'don''t / stop &' / second", "CONTINUE  'end'", "AFTER   = 'R&'", "OTHER   = 1"], &$1)
+        }
+        let header = try FITSFile(url: url).hdus[0].header
+        XCTAssertEqual(header.string("LONGKEY"), "It's a don't / stop end")
+        XCTAssertEqual(header.cards.first { $0.key == "LONGKEY" }?.comment, "first second")
+        XCTAssertFalse(header.cards.contains { $0.key == "CONTINUE" })
+        XCTAssertEqual(header.string("AFTER"), "R&")
+        XCTAssertEqual(header.recordCount, header.cards.count + 2)
     }
 
     func testBrokenFiles() throws {

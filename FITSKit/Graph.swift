@@ -98,7 +98,8 @@ public struct Graph {
     /// The range to show, and whether it leaves something out.
     private static func yRange(_ plot: Plot) -> (Double, Double, Bool) {
         var low = Double.infinity, high = -Double.infinity
-        for value in plot.series.lazy.flatMap(\.y) {
+        let trusted = plot.series.filter { !$0.isFlagged }
+        for value in trusted.lazy.flatMap(\.y) {
             low = min(low, value)
             high = max(high, value)
         }
@@ -109,7 +110,7 @@ public struct Graph {
         }
 
         var typical: (low: Double, high: Double)?
-        for series in plot.series {
+        for series in trusted {
             guard let range = plot.style == .line ? spectrumRange(series.y) : pointRange(series.y) else { continue }
             typical = (min(range.low, typical?.low ?? .infinity), max(range.high, typical?.high ?? -.infinity))
         }
@@ -218,6 +219,25 @@ public struct Graph {
 
     // MARK: SVG
 
+    /// A wavelength axis to go under an image of the given number of columns, shown at full width.
+    static func axisSVG(_ axis: SpectralAxis, columns: Int) -> String {
+        let width = 860.0
+        let ends = [axis.value(pixel: 0.5), axis.value(pixel: Double(columns) + 0.5)]
+        guard ends.allSatisfy(\.isFinite), ends[0] != ends[1] else { return "" }
+        var out = "<svg class=\"axis\" viewBox=\"0 0 860 38\" font-size=\"12\">"
+        for tick in ticks(ends.min()!, ends.max()!, count: 9) {
+            let x = (axis.pixel(value: tick.value) - 0.5) / Double(columns) * width
+            guard x.isFinite else { continue }
+            let position = String(format: "%.1f", x)
+            out += "<line class=\"tick\" x1=\"\(position)\" x2=\"\(position)\" y1=\"0\" y2=\"5\"/>"
+            // Labels are centred, so those at the very ends would be cut
+            if x > 18, x < width - 18 {
+                out += "<text x=\"\(position)\" y=\"17\" text-anchor=\"middle\">\(tick.label)</text>"
+            }
+        }
+        return out + "<text x=\"430\" y=\"33\" text-anchor=\"middle\">\(escapeHTML(axis.label.text))</text></svg>"
+    }
+
     /// Colours come from the classes of the surrounding page, to follow its light or dark look.
     public func svg() -> String {
         func n(_ value: CGFloat) -> String { String(format: "%.1f", value) }
@@ -237,8 +257,9 @@ public struct Graph {
         for band in bands { out += "<polygon class=\"band\" points=\"\(path(band))\"/>" }
         for (i, line) in lines.enumerated() {
             if plot.style == .points {
+                let flagged = plot.series[i].isFlagged ? " flagged" : ""
                 let dots = line.map { "M\(n($0.x)) \(n($0.y))h0" }.joined()
-                out += "<path class=\"dots\" d=\"\(dots)\"/>"
+                out += "<path class=\"dots\(flagged)\" d=\"\(dots)\"/>"
             } else {
                 out += "<polyline class=\"line\(i % 2)\" points=\"\(path(line))\"/>"
             }
@@ -266,7 +287,9 @@ public struct Graph {
         let colors = [CGColor(red: 0.10, green: 0.37, blue: 0.71, alpha: 1), CGColor(red: 0.80, green: 0.36, blue: 0.10, alpha: 1)]
 
         for (i, line) in lines.enumerated() {
-            let color = colors[i % 2]
+            // Dimmed points would only be noise at this size
+            if plot.series[i].isFlagged { continue }
+            let color = plot.style == .points ? colors[0] : colors[i % 2]
             if plot.style == .points {
                 context.setFillColor(color)
                 let r = lineWidth

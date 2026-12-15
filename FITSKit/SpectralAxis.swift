@@ -9,6 +9,8 @@ struct SpectralAxis {
     /// Whether the axis is one of wavelength, frequency, energy or velocity.
     let isSpectral: Bool
     let quantity: String
+    /// Whether the header says so, and it is not only guessed from the numbers.
+    let isExplicit: Bool
     private let reference, step, pixel: Double
     private let scale: Scale
 
@@ -16,7 +18,7 @@ struct SpectralAxis {
         // SDSS of old, and LAMOST after it
         if axis == 1, let c0 = header.double("COEFF0"), let c1 = header.double("COEFF1"), c1 != 0 {
             (reference, step, pixel, scale) = (c0, c1, 1, .log10)
-            (name, unit, isSpectral, quantity) = (nil, "Å", true, "Wavelength")
+            (name, unit, isSpectral, quantity, isExplicit) = (nil, "Å", true, "Wavelength", true)
             return
         }
 
@@ -52,13 +54,30 @@ struct SpectralAxis {
         case _ where type.hasPrefix("VELO") || type.hasPrefix("VRAD") || type.hasPrefix("VOPT"): quantity = "Velocity"
         default: quantity = "Wavelength"
         }
-        isSpectral = quantity != "Wavelength" || isLog10
+        isExplicit = quantity != "Wavelength"
+            || type.contains("LOG-LINEAR")
             || ["WAV", "LAMBDA", "ANGSTROM"].contains(where: type.contains)
             || unit.map(Units.isSpectral) == true
             || header.string("DC-FLAG") != nil
             || wat.contains("wavelength")
+        isSpectral = isExplicit || isLog10
             // A bare linear axis starting where optical spectra do
             || ((type.isEmpty || type == "LINEAR") && crval > 900 && crval < 60_000 && abs(delta) < 100)
+    }
+
+    /// The label of the axis, and whether its unit is only assumed.
+    var label: (text: String, isGuess: Bool) {
+        if let unit = unit { return ("\(quantity), \(Units.pretty(unit))", false) }
+        guard quantity == "Wavelength", let guess = Units.guess([value(pixel: 1)]) else { return (quantity, false) }
+        return ("\(quantity), \(guess)", true)
+    }
+
+    func pixel(value: Double) -> Double {
+        switch scale {
+        case .linear: return pixel + (value - reference) / step
+        case .log10: return pixel + (Foundation.log10(value) - reference) / step
+        case .naturalLog: return pixel + log(value / reference) * reference / step
+        }
     }
 
     func value(pixel position: Double) -> Double {
