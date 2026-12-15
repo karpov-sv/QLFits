@@ -12,6 +12,8 @@ public struct Graph {
     let plot: Plot
     let size: CGSize
     let frame: CGRect
+    let xRange: ClosedRange<Double>
+    let yRange: ClosedRange<Double>
     let xTicks: [Tick]
     let yTicks: [Tick]
     let yLabel: String
@@ -46,6 +48,8 @@ public struct Graph {
         let margin = (yMax - yMin) * 0.05
         yMin -= yMin == 0 ? 0 : margin
         yMax += margin
+        xRange = xMin...xMax
+        yRange = yMin...yMax
 
         let sx = Double(frame.width) / (xMax - xMin), sy = Double(frame.height) / (yMax - yMin)
         func px(_ x: Double) -> CGFloat { frame.minX + CGFloat((x - xMin) * sx) }
@@ -244,7 +248,7 @@ public struct Graph {
         func path(_ points: [CGPoint]) -> String { points.map { "\(n($0.x)),\(n($0.y))" }.joined(separator: " ") }
 
         var out = "<svg class=\"plot\" viewBox=\"0 0 \(n(size.width)) \(n(size.height))\" font-size=\"\(n(Self.fontSize))\">"
-        out += "<clipPath id=\"c\"><rect x=\"\(n(frame.minX))\" y=\"\(n(frame.minY))\" width=\"\(n(frame.width))\" height=\"\(n(frame.height))\"/></clipPath>"
+        out += "<clipPath id=\"c\"><rect x=\"\(n(frame.minX))\" y=\"\(n(frame.minY))\" width=\"\(n(frame.width))\" height=\"\(n(frame.height))\"/></clipPath><g class=\"drawing\">"
         for tick in xTicks {
             out += "<line class=\"grid\" x1=\"\(n(tick.position))\" x2=\"\(n(tick.position))\" y1=\"\(n(frame.minY))\" y2=\"\(n(frame.maxY))\"/>"
             out += "<text x=\"\(n(tick.position))\" y=\"\(n(frame.maxY + 16))\" text-anchor=\"middle\">\(tick.label)</text>"
@@ -265,9 +269,12 @@ public struct Graph {
             }
         }
         out += "</g>"
+        out += "<text transform=\"translate(14 \(n(frame.midY))) rotate(-90)\" text-anchor=\"middle\">\(escapeHTML(yLabel))</text></g>"
         out += "<rect class=\"frame\" x=\"\(n(frame.minX))\" y=\"\(n(frame.minY))\" width=\"\(n(frame.width))\" height=\"\(n(frame.height))\"/>"
         out += "<text x=\"\(n(frame.midX))\" y=\"\(n(size.height - 8))\" text-anchor=\"middle\">\(escapeHTML(plot.xLabel))</text>"
-        out += "<text transform=\"translate(14 \(n(frame.midY))) rotate(-90)\" text-anchor=\"middle\">\(escapeHTML(yLabel))</text>"
+        // Filled by the script of the page
+        out += "<g class=\"overlay\"><g class=\"markers\"></g><line class=\"cursor\" y1=\"\(n(frame.minY))\" y2=\"\(n(frame.maxY))\"/>"
+            + "<circle class=\"dot\" r=\"3\"/><rect class=\"selection\"/></g>"
         return out + "</svg>"
     }
 

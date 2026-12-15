@@ -30,7 +30,7 @@ public struct PreviewPage {
         }
         return """
         <!DOCTYPE html><html><head><meta charset="utf-8"><meta name="color-scheme" content="light dark">
-        <title>\(name)</title><style>\(Self.style)</style></head><body>\(body)</body></html>
+        <title>\(name)</title><style>\(Self.style)</style></head><body>\(body)<script>\(Self.script)</script></body></html>
         """
     }
 
@@ -113,7 +113,8 @@ public struct PreviewPage {
 
     private func graph(_ plot: Plot) -> (String, [String]) {
         let graph = Graph(plot, size: CGSize(width: 860, height: 380))
-        return (graph.svg(), plot.notes + (graph.isClipped ? ["outlying points are cut off"] : []))
+        let html = "<div class=\"graph\">\(graph.svg())<script type=\"application/json\">\(GraphData(graph).json)</script></div>"
+        return (html, plot.notes + (graph.isClipped ? ["outlying points are cut off"] : []))
     }
 
     private func image(_ file: FITSFile, _ hdu: FITSHDU) -> (String, [String]) {
@@ -198,6 +199,17 @@ public struct PreviewPage {
     svg text { fill: var(--fg); } .grid { stroke: var(--line); stroke-width: .7; } .frame { fill: none; stroke: var(--dim); }
     polyline { fill: none; stroke-width: 1; stroke-linejoin: round; } .line0 { stroke: var(--plot0); } .line1 { stroke: var(--plot1); }
     .dots { fill: none; stroke: var(--plot0); stroke-width: 2.4; stroke-linecap: round; } .dots.flagged { stroke: var(--dim); opacity: .35; } .band { fill: var(--band); }
+    .nogrid .grid { display: none; }
+    .cursor { stroke: var(--dim); stroke-dasharray: 3 3; display: none; } .dot { fill: var(--plot1); display: none; }
+    .selection { fill: var(--band); stroke: var(--plot0); display: none; } .overlay { pointer-events: none; }
+    line.marker { stroke: var(--plot1); stroke-width: .8; stroke-dasharray: 4 2; } text.marker { fill: var(--plot1); font-size: 10px; }
+    line.marker.sky { stroke: var(--dim); } text.marker.sky { fill: var(--dim); }
+    .graph svg { cursor: crosshair; -webkit-user-select: none; user-select: none; }
+    .bar { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; padding: 6px 10px 0; font-size: 11px; color: var(--dim); }
+    .bar button { font: inherit; color: var(--fg); background: var(--card); border: 1px solid var(--line); border-radius: 5px; padding: 1px 7px; }
+    .bar button.on { background: var(--plot0); border-color: var(--plot0); color: var(--bg); }
+    .bar button[hidden] { display: none; } .bar span { margin-left: 6px; }
+    .bar .readout { margin-left: auto; font: 11px ui-monospace, Menlo, monospace; white-space: pre; }
     details { border-top: 1px solid var(--line); } h2 + details { border-top: 0; }
     summary { padding: 6px 10px; cursor: default; color: var(--dim); }
     table { border-collapse: collapse; font: 11px/1.45 ui-monospace, Menlo, monospace; margin: 0 10px 10px; }

@@ -15,6 +15,8 @@ This is a rewrite of [QLFits](https://github.com/onekiloparsec/QLFits) by Cédri
 - X-ray (PHA) spectra, and light curves
 - Columns and first rows of tables
 
+Graphs show the values under the cursor. Drag to zoom, sideways for a range in wavelength or diagonally for a box, and double-click to return. Buttons above toggle the grid and the markers of common spectral lines, which are at their laboratory wavelengths: in vacuum if the file is known to use it, as SDSS does, and in air otherwise.
+
 Extensions: fits, fit, fts, ft, fz, mt, imfits, imfit, uvfits, uvfit, pha, rmf, arf, rsp, pi, lc, evt, att, orb. Gzipped files (`.fits.gz`) are usually not recognised, as macOS takes them for plain gzip archives.
 
 ## Installation

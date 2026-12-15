@@ -1,0 +1,257 @@
+extension PreviewPage {
+    /// Cursor readout, zoom, grid and line markers for the graphs.
+    static let script = #"""
+    (function () {
+      'use strict';
+      // Air wavelengths in Angstroms, vacuum ones below 2000
+      var LINES = {
+        'H': [['Lyα',1215.67],['H8',3889.05],['Hε',3970.07],['Hδ',4101.73],['Hγ',4340.46],['Hβ',4861.32],['Hα',6562.79],
+              ['Pa12',8750.47],['Pa11',8862.78],['Pa10',9014.91],['Pa9',9229.01],['Paε',9545.97],['Paδ',10049.37],['Paγ',10938.09],['Paβ',12818.08],
+              ['Br12',16407.2],['Br11',16806.5],['Br10',17362.1],['Brγ',21655.3]],
+        'He': [['He II',1640.42],['He I',3888.65],['He I',4026.19],['He II',4199.83],['He I',4471.48],['He II',4541.59],['He II',4685.68],
+               ['He I',4921.93],['He I',5015.68],['He II',5411.52],['He I',5875.62],['He I',6678.15],['He I',7065.19],['He I',7281.35],
+               ['He II',10123.6],['He I',10830.3],['He I',20581.3]],
+        'Metals': [['N V',1238.82],['Si IV',1393.76],['C IV',1548.19],['Mg II',2795.53],['Ca K',3933.66],['Ca H',3968.47],['Ca I',4226.73],
+                   ['N III',4640.64],['C III',4647.42],['Mg b',5167.32],['Mg b',5172.68],['Mg b',5183.60],['Fe II',5018.44],['Fe II',5169.03],
+                   ['C III',5695.92],['C IV',5801.33],['C IV',5811.98],['Na D',5889.95],['Na D',5895.92],['Si II',6347.11],['Si II',6371.37],['Li I',6707.8],
+                   ['O I',7771.94],['O I',8446.36],['Ca II',8498.02],['Ca II',8542.09],['Ca II',8662.14]],
+        'Nebular': [['C III]',1908.73],['[O II]',3726.03],['[O II]',3728.82],['[Ne III]',3868.76],['[O III]',4363.21],['[O III]',4958.91],['[O III]',5006.84],
+                    ['[N II]',5754.59],['[O I]',6300.30],['[O I]',6363.78],['[N II]',6548.05],['[N II]',6583.45],['[S II]',6716.44],['[S II]',6730.82],
+                    ['[Ar III]',7135.79],['[S III]',9068.6],['[S III]',9530.6],['[Fe II]',12566.8],['[Fe II]',16435.5]],
+        'Sky': [['Hg',4358.34],['Hg',5460.74],['O I',5577.34],['Na',5889.95],['O I',6300.30],['O I',6363.78],['O₂ B',6869],['H₂O',7186],['O₂ A',7605],['H₂O',8227],['H₂O',9350]]
+      };
+      var UNITS = {'Å': 1, 'nm': 0.1, 'µm': 1e-4, 'm': 1e-10};
+
+      // Morton (2000), as used by VALD
+      function toVacuum(air) {
+        if (air < 2000) return air;
+        var s = 1e8 / (air * air);
+        return air * (1 + 0.00008336624212083 + 0.02408926869968 / (130.1065924522 - s) + 0.0001599740894897 / (38.92568793293 - s));
+      }
+      function escape(text) { return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
+      function superscript(n) { return String(n).replace(/[-0-9]/g, function (c) { return c === '-' ? '⁻' : '⁰¹²³⁴⁵⁶⁷⁸⁹'[c]; }); }
+
+      // The same choice of ticks as in the picture made beforehand
+      function ticks(low, high, count) {
+        var raw = (high - low) / count;
+        if (!(raw > 0)) return [];
+        var power = Math.pow(10, Math.floor(Math.log10(raw)));
+        var step = [1, 2, 5, 10].map(function (m) { return m * power; }).find(function (s) { return s >= raw * 0.999; }) || raw;
+        var digits = Math.min(12, Math.max(0, -Math.floor(Math.log10(step) + 1e-9))), result = [];
+        for (var i = Math.ceil(low / step); i <= Math.floor(high / step) && result.length < 100; i++)
+          result.push({value: i * step, label: (i * step).toFixed(digits)});
+        return result;
+      }
+
+      function setup(box) {
+        var data = JSON.parse(box.querySelector('script').textContent), svg = box.querySelector('svg');
+        if (!data || !svg) return;
+        var fx = data.frame[0], fy = data.frame[1], fw = data.frame[2], fh = data.frame[3];
+        var picture = svg.querySelector('.drawing').innerHTML, drawing = svg.querySelector('.drawing'), overlay = svg.querySelector('.overlay');
+        var view = data.range.slice(), shown = {}, start = null;
+
+        var bar = document.createElement('div');
+        bar.className = 'bar';
+        function button(text, action, title) {
+          var b = document.createElement('button');
+          b.textContent = text;
+          if (title) b.title = title;
+          b.addEventListener('click', function () { action(b); });
+          bar.appendChild(b);
+          return b;
+        }
+        function label(text) { var s = document.createElement('span'); s.textContent = text; bar.appendChild(s); }
+        button('Grid', function (b) { b.classList.toggle('on'); svg.classList.toggle('nogrid'); }).classList.add('on');
+        if (data.unit && UNITS[data.unit]) {
+          label('Lines:');
+          Object.keys(LINES).forEach(function (name) {
+            button(name, function (b) { shown[name] = b.classList.toggle('on'); mark(); }, 'Laboratory wavelengths in ' + (data.vacuum ? 'vacuum' : 'air'));
+          });
+        }
+        var reset = button('Reset zoom', function () { zoom(data.range.slice()); });
+        reset.hidden = true;
+        var readout = document.createElement('span');
+        readout.className = 'readout';
+        readout.textContent = 'drag to zoom';
+        bar.appendChild(readout);
+        box.insertBefore(bar, svg);
+
+        function px(x) { return fx + (x - view[0]) / (view[1] - view[0]) * fw; }
+        function py(y) {
+          var t = (y - view[2]) / (view[3] - view[2]);
+          t = Math.max(-0.1, Math.min(1.1, t));
+          return data.inverted ? fy + t * fh : fy + fh - t * fh;
+        }
+        function xAt(p) { return view[0] + (p - fx) / fw * (view[1] - view[0]); }
+        function yAt(p) { var t = (p - fy) / fh; return view[2] + (data.inverted ? t : 1 - t) * (view[3] - view[2]); }
+        function inside(x) { return x >= view[0] && x <= view[1]; }
+
+        function zoom(range) {
+          view = range;
+          var full = view.every(function (v, i) { return v === data.range[i]; });
+          reset.hidden = full;
+          drawing.innerHTML = full ? picture : draw();
+          mark();
+        }
+
+        function draw() {
+          var out = '', top = Math.max(Math.abs(view[2]), Math.abs(view[3]));
+          var power = top > 0 ? Math.floor(Math.log10(top)) : 0;
+          if (power >= -2 && power <= 4) power = 0;
+          var scale = Math.pow(10, power);
+          ticks(view[0], view[1], 9).forEach(function (t) {
+            var p = px(t.value).toFixed(1);
+            out += '<line class="grid" x1="' + p + '" x2="' + p + '" y1="' + fy + '" y2="' + (fy + fh) + '"/><text x="' + p + '" y="' + (fy + fh + 16) + '" text-anchor="middle">' + t.label + '</text>';
+          });
+          ticks(view[2] / scale, view[3] / scale, 6).forEach(function (t) {
+            var p = py(t.value * scale);
+            out += '<line class="grid" x1="' + fx + '" x2="' + (fx + fw) + '" y1="' + p.toFixed(1) + '" y2="' + p.toFixed(1) + '"/><text x="' + (fx - 6) + '" y="' + (p + 4).toFixed(1) + '" text-anchor="end">' + t.label + '</text>';
+          });
+          out += '<text transform="translate(14 ' + (fy + fh / 2) + ') rotate(-90)" text-anchor="middle">' + escape(data.yLabel + (power ? ' × 10' + superscript(power) : '')) + '</text>';
+          var curves = '', bands = '';
+          data.series.forEach(function (s, index) {
+            if (data.style === 'points') {
+              var d = '';
+              for (var i = 0; i < s.x.length; i++) if (inside(s.x[i])) d += 'M' + px(s.x[i]).toFixed(1) + ' ' + py(s.y[i]).toFixed(1) + 'h0';
+              curves += '<path class="dots' + (s.flagged ? ' flagged' : '') + '" d="' + d + '"/>';
+              return;
+            }
+            var points = [], upper = [], lower = [], i = 0, n = s.x.length;
+            while (i < n) {
+              // Points just outside are needed to draw the curve up to the edge
+              if (!inside(s.x[i]) && !(i > 0 && inside(s.x[i - 1])) && !(i + 1 < n && inside(s.x[i + 1]))) { i++; continue; }
+              var bin = Math.floor(px(s.x[i])), low = i, high = i, first = i, sum = 0, errors = 0, known = 0;
+              do {
+                if (s.y[i] < s.y[low]) low = i;
+                if (s.y[i] > s.y[high]) high = i;
+                sum += s.y[i];
+                if (s.e && s.e[i] !== null) { errors += s.e[i]; known++; }
+                i++;
+              } while (i < n && Math.floor(px(s.x[i])) === bin);
+              [first, low, high, i - 1].sort(function (a, b) { return a - b; }).forEach(function (k, j, all) {
+                if (j && all[j - 1] === k) return;
+                var y = py(s.y[k]).toFixed(1), x = px(s.x[k]).toFixed(1);
+                if (data.style === 'steps' && points.length) points.push(x + ',' + points[points.length - 1].split(',')[1]);
+                points.push(x + ',' + y);
+              });
+              if (known) {
+                var x = ((px(s.x[first]) + px(s.x[i - 1])) / 2).toFixed(1), mean = sum / (i - first);
+                upper.push(x + ',' + py(mean + errors / known).toFixed(1));
+                lower.push(x + ',' + py(mean - errors / known).toFixed(1));
+              }
+            }
+            if (upper.length > 1) bands += '<polygon class="band" points="' + upper.concat(lower.reverse()).join(' ') + '"/>';
+            curves += '<polyline class="line' + index % 2 + '" points="' + points.join(' ') + '"/>';
+          });
+          return out + '<g clip-path="url(#c)">' + bands + curves + '</g>';
+        }
+
+        function mark() {
+          var all = [];
+          Object.keys(LINES).forEach(function (name) {
+            if (shown[name]) LINES[name].forEach(function (line) {
+              var x = (data.vacuum ? toVacuum(line[1]) : line[1]) * UNITS[data.unit];
+              if (inside(x)) all.push({x: px(x), name: line[0], sky: name === 'Sky'});
+            });
+          });
+          all.sort(function (a, b) { return a.x - b.x; });
+          var last = -100, lastName = '', out = '';
+          all.forEach(function (line) {
+            var p = line.x.toFixed(1), c = line.sky ? ' sky' : '';
+            out += '<line class="marker' + c + '" x1="' + p + '" x2="' + p + '" y1="' + fy + '" y2="' + (fy + fh) + '"/>';
+            // Labels that would overlap wait for a closer look
+            if (line.x - last < 12) return;
+            out += '<text class="marker' + c + '" transform="translate(' + (line.x - 3).toFixed(1) + ' ' + (fy + 4) + ') rotate(-90)" text-anchor="end">' + line.name + '</text>';
+            last = line.x;
+          });
+          overlay.querySelector('.markers').innerHTML = out;
+        }
+
+        function position(event) {
+          var r = svg.getBoundingClientRect(), k = svg.viewBox.baseVal.width / r.width;
+          return {x: (event.clientX - r.left) * k, y: (event.clientY - r.top) * k};
+        }
+        function within(p) { return p.x >= fx && p.x <= fx + fw && p.y >= fy && p.y <= fy + fh; }
+        var cursor = overlay.querySelector('.cursor'), dot = overlay.querySelector('.dot'), selection = overlay.querySelector('.selection');
+        function show(element, visible) { element.style.display = visible ? 'inline' : 'none'; }
+
+        function read(p) {
+          var best = Infinity, x, y;
+          data.series.forEach(function (s) {
+            if (s.flagged) return;
+            for (var i = 0; i < s.x.length; i++) {
+              if (!inside(s.x[i])) continue;
+              var dx = px(s.x[i]) - p.x;
+              if (dx > 30 || dx < -30) continue;
+              // Along a curve what matters is the position along the axis
+              var dy = (py(s.y[i]) - p.y) * (data.style === 'points' ? 1 : data.series.length > 1 ? 0.05 : 0), d = dx * dx + dy * dy;
+              if (d < best) { best = d; x = s.x[i]; y = s.y[i]; }
+            }
+          });
+          var found = best < Infinity;
+          show(cursor, found); show(dot, found);
+          if (!found) { readout.textContent = ''; return; }
+          cursor.setAttribute('x1', px(x)); cursor.setAttribute('x2', px(x));
+          dot.setAttribute('cx', px(x)); dot.setAttribute('cy', Math.max(fy, Math.min(fy + fh, py(y))));
+          var digits = Math.max(0, Math.min(8, 3 - Math.floor(Math.log10(view[1] - view[0]))));
+          readout.textContent = x.toFixed(Math.max(digits, 1)) + (data.unit ? ' ' + data.unit : '') + '   ' + (y !== 0 && (Math.abs(y) < 0.01 || Math.abs(y) >= 1e5) ? y.toExponential(4) : String(+y.toPrecision(7)));
+        }
+
+        svg.addEventListener('mousedown', function (event) {
+          var p = position(event);
+          if (event.button !== 0 || !within(p)) return;
+          start = p;
+          event.preventDefault();
+        });
+        window.addEventListener('mousemove', function (event) {
+          var p = position(event);
+          if (!start) {
+            if (within(p) && svg.contains(event.target)) read(p);
+            else { show(cursor, false); show(dot, false); }
+            return;
+          }
+          var r = area(p);
+          show(cursor, false); show(dot, false); show(selection, true);
+          selection.setAttribute('x', r.x0); selection.setAttribute('width', r.x1 - r.x0);
+          selection.setAttribute('y', r.y0); selection.setAttribute('height', r.y1 - r.y0);
+          readout.textContent = xAt(r.x0).toPrecision(6) + ' – ' + xAt(r.x1).toPrecision(6);
+        });
+        // A mostly horizontal drag selects the range in x alone
+        function area(p) {
+          var x = Math.max(fx, Math.min(fx + fw, p.x)), y = Math.max(fy, Math.min(fy + fh, p.y));
+          var flat = Math.abs(y - start.y) < 25;
+          return {x0: Math.min(x, start.x), x1: Math.max(x, start.x), y0: flat ? fy : Math.min(y, start.y), y1: flat ? fy + fh : Math.max(y, start.y), flat: flat};
+        }
+        window.addEventListener('mouseup', function (event) {
+          if (!start) return;
+          var r = area(position(event));
+          start = null;
+          show(selection, false);
+          if (r.x1 - r.x0 < 4) return;
+          var x0 = xAt(r.x0), x1 = xAt(r.x1), low = Infinity, high = -Infinity, count = 0;
+          data.series.forEach(function (s) {
+            if (s.flagged) return;
+            for (var i = 0; i < s.x.length; i++) if (s.x[i] >= x0 && s.x[i] <= x1) {
+              count++; low = Math.min(low, s.y[i]); high = Math.max(high, s.y[i]);
+            }
+          });
+          if (count < 3) { readout.textContent = 'no more detail there'; return; }
+          if (!r.flat) {
+            var a = yAt(r.y0), b = yAt(r.y1);
+            low = Math.min(a, b); high = Math.max(a, b);
+          } else {
+            var margin = (high - low) * 0.05 || Math.abs(high) * 0.1 || 1;
+            low -= margin; high += margin;
+          }
+          zoom([x0, x1, low, high]);
+        });
+        svg.addEventListener('dblclick', function (event) { event.preventDefault(); zoom(data.range.slice()); });
+      }
+
+      document.querySelectorAll('.graph').forEach(function (box) {
+        // A failure leaves the picture as it is
+        try { setup(box); } catch (error) { console.error(error); }
+      });
+    })();
+    """#
+}

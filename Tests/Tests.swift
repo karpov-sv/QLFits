@@ -285,6 +285,21 @@ final class Tests: XCTestCase {
         XCTAssertLessThan(top, graph.frame.minY + graph.frame.height / 3)
     }
 
+    func testDataForZoom() throws {
+        var y = [Double](repeating: 1, count: 100_000)
+        y[54_321] = 100
+        let plot = Plot(kind: "", series: [.init(x: y.indices.map(Double.init), y: y)], xLabel: "", yLabel: "</script>")
+        let json = GraphData(Graph(plot, size: CGSize(width: 800, height: 400))).json
+        XCTAssertFalse(json.contains("</script"))
+        let object = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any])
+        let series = try XCTUnwrap((object["series"] as? [[String: Any]])?.first)
+        let x = try XCTUnwrap(series["x"] as? [Double]), kept = try XCTUnwrap(series["y"] as? [Double])
+        XCTAssertLessThanOrEqual(x.count, GraphData.maxPoints)
+        XCTAssertEqual(x.count, kept.count)
+        XCTAssertEqual(kept[try XCTUnwrap(x.firstIndex(of: 54_321))], 100)
+        XCTAssertEqual(GraphData.reduced([3, 1, 2], step: 1), [0, 1, 2])
+    }
+
     func testTicks() {
         XCTAssertEqual(Graph.ticks(0, 1, count: 5).map(\.label), ["0.0", "0.2", "0.4", "0.6", "0.8", "1.0"])
         XCTAssertEqual(Graph.ticks(4990, 7010, count: 4).map(\.label), ["5000", "6000", "7000"])

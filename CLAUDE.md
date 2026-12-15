@@ -30,7 +30,8 @@ Building registers the built app with LaunchServices, so QuickLook may use the c
   - `FITSFile` reads headers and data. Images are read in strips and averaged down, so memory does not depend on their size.
   - `Plot.swift` decides whether an HDU is a spectrum, X-ray spectrum or light curve, from column names or the image axes. `SpectralAxis.swift` has the wavelength solutions (linear, log, SDSS `COEFF0`, IRAF multispec). New formats go here, with a test writing a synthetic file.
   - `Graph` lays a `Plot` out, choosing a range that ignores spikes and noisy ends but keeps emission lines, and outputs it as SVG or Core Graphics.
-  - `PreviewPage` makes the HTML. It has no JavaScript so far, folding uses `<details>`; but scripts do run in the preview panel (checked on macOS 15.8).
+  - `PreviewPage` makes the HTML. It has to be complete without JavaScript: folding uses `<details>`, graphs are ready-made SVG.
+  - `PreviewScript` adds cursor readout, zoom, grid and line markers to the graphs, from the `GraphData` embedded in the page. Scripts run in the preview panel (checked on macOS 15.8). It redraws graphs the way `Graph` does, so keep the two in step.
 - `PreviewExtension`, `ThumbnailExtension`: thin wrappers.
 - `App`: the settings window, and the file type declarations.
 

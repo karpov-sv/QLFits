@@ -1,0 +1,74 @@
+import Foundation
+
+/// What the script of the page needs to redraw a graph. Without the script the graph is just a picture.
+struct GraphData: Encodable {
+    struct Series: Encodable {
+        let x, y: [Rounded]
+        let e: [Rounded]?
+        let flagged: Bool
+    }
+
+    /// A number written with no more digits than needed, to keep the page small.
+    struct Rounded: Encodable {
+        let value: Double
+        let digits: Int
+
+        func encode(to encoder: Encoder) throws {
+            var container = encoder.singleValueContainer()
+            guard value.isFinite else { return try container.encodeNil() }
+            try container.encode(Decimal(string: String(format: "%.\(digits)g", value)) ?? 0)
+        }
+    }
+
+    /// Points kept for a graph: enough to zoom many times, and quick to load.
+    static let maxPoints = 40_000
+
+    let frame: [Double]
+    let range: [Double]
+    let style: String
+    let inverted: Bool
+    let yLabel: String
+    /// Of the wavelengths, for graphs where spectral lines make sense.
+    let unit: String?
+    let vacuum: Bool
+    let series: [Series]
+
+    init(_ graph: Graph, maxPoints: Int = maxPoints) {
+        let plot = graph.plot
+        frame = [graph.frame.minX, graph.frame.minY, graph.frame.width, graph.frame.height].map(Double.init)
+        range = [graph.xRange.lowerBound, graph.xRange.upperBound, graph.yRange.lowerBound, graph.yRange.upperBound]
+        switch plot.style {
+        case .line: style = "line"
+        case .steps: style = "steps"
+        case .points: style = "points"
+        }
+        inverted = plot.invertedY
+        yLabel = plot.yLabel
+        unit = plot.wavelengthUnit
+        vacuum = plot.isVacuum
+
+        let step = plot.pointCount / maxPoints + 1
+        series = plot.series.map { series in
+            let kept = Self.reduced(series.y, step: step)
+            return Series(x: kept.map { Rounded(value: series.x[$0], digits: 11) },
+                          y: kept.map { Rounded(value: series.y[$0], digits: 7) },
+                          e: series.error.map { error in kept.map { Rounded(value: error[$0], digits: 3) } },
+                          flagged: series.isFlagged)
+        }
+    }
+
+    /// The lowest and the highest of every `2 * step` points, so that narrow lines survive.
+    static func reduced(_ y: [Double], step: Int) -> [Int] {
+        guard step > 1 else { return Array(y.indices) }
+        return stride(from: 0, to: y.count, by: 2 * step).flatMap { start -> [Int] in
+            let block = start..<min(start + 2 * step, y.count)
+            let low = block.min { y[$0] < y[$1] }!, high = block.max { y[$0] < y[$1] }!
+            return low == high ? [low] : [min(low, high), max(low, high)]
+        }
+    }
+
+    /// Safe inside a script element, as the encoder escapes slashes.
+    var json: String {
+        (try? JSONEncoder().encode(self)).map { String(decoding: $0, as: UTF8.self) } ?? "null"
+    }
+}

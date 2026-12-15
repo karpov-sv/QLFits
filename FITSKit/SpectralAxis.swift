@@ -11,6 +11,8 @@ struct SpectralAxis {
     let quantity: String
     /// Whether the header says so, and it is not only guessed from the numbers.
     let isExplicit: Bool
+    /// Whether the header tells that the wavelengths are the vacuum ones, as SDSS does in its own ways.
+    let isVacuum: Bool
     private let reference, step, pixel: Double
     private let scale: Scale
 
@@ -18,7 +20,7 @@ struct SpectralAxis {
         // SDSS of old, and LAMOST after it
         if axis == 1, let c0 = header.double("COEFF0"), let c1 = header.double("COEFF1"), c1 != 0 {
             (reference, step, pixel, scale) = (c0, c1, 1, .log10)
-            (name, unit, isSpectral, quantity, isExplicit) = (nil, "Å", true, "Wavelength", true)
+            (name, unit, isSpectral, quantity, isExplicit, isVacuum) = (nil, "Å", true, "Wavelength", true, true)
             return
         }
 
@@ -54,6 +56,7 @@ struct SpectralAxis {
         case _ where type.hasPrefix("VELO") || type.hasPrefix("VRAD") || type.hasPrefix("VOPT"): quantity = "Velocity"
         default: quantity = "Wavelength"
         }
+        isVacuum = type.contains("LOG-LINEAR")
         isExplicit = quantity != "Wavelength"
             || type.contains("LOG-LINEAR")
             || ["WAV", "LAMBDA", "ANGSTROM"].contains(where: type.contains)
