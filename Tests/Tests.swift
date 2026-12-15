@@ -220,6 +220,52 @@ final class Tests: XCTestCase {
         XCTAssertEqual(pixels[5], 5)
     }
 
+    func testSkyCoordinates() throws {
+        func sky(_ cards: [String]) throws -> SkyCoordinates? {
+            let url = try write(UUID().uuidString) { self.image($0, [4, 4], (0..<16).map(Double.init), ["CRVAL1  = 10.0", "CRVAL2  = 20.0", "CRPIX1  = 1.0", "CRPIX2  = 2.0"] + cards, &$1) }
+            return SkyCoordinates(try FITSFile(url: url).hdus[0].header)
+        }
+        let tan = ["CTYPE1  = 'RA---TAN'", "CTYPE2  = 'DEC--TAN'"], scale = ["CDELT1  = -2.0", "CDELT2  = 2.0"]
+        XCTAssertEqual(try sky(tan + scale)?.matrix, [-2, 0, 0, 2])
+        XCTAssertEqual(try sky(tan + scale + ["PC001001= 0.0", "PC001002= 1.0", "PC002001= 1.0", "PC002002= 0.0"])?.matrix, [0, -2, 2, 0])
+        XCTAssertEqual(try sky(tan + ["CD1_2   = 3.0", "CD2_1   = 4.0"])?.matrix, [0, 3, 4, 0])
+        // Latitude first
+        let swapped = try XCTUnwrap(sky(["CTYPE1  = 'DEC--TAN'", "CTYPE2  = 'RA---TAN'"] + scale))
+        XCTAssertEqual(swapped.center, [20, 10])
+        XCTAssertEqual(swapped.matrix, [0, 2, -2, 0])
+
+        let tpv = try XCTUnwrap(sky(["CTYPE1  = 'RA---TPV'", "CTYPE2  = 'DEC--TPV'", "PV1_11  = 5.0", "PV2_4   = 6.0"] + scale))
+        XCTAssertEqual(tpv.xi.map { [$0.i, $0.j, $0.k] }, [[1, 0, 0], [0, 0, 3]])
+        XCTAssertEqual(tpv.eta.map { [$0.i, $0.j, $0.k] }, [[0, 1, 0], [0, 2, 0]])
+        XCTAssertNil(try sky(["CTYPE1  = 'RA---HPX'", "CTYPE2  = 'DEC--HPX'"] + scale))
+        XCTAssertNil(try sky(["CTYPE1  = 'WAVE'"] + scale))
+    }
+
+    func testImageData() throws {
+        func data(_ pixels: [Float], isInteger: Bool) -> (coding: [Double], values: [Double]) {
+            let plane = FITSPlane(width: 4, height: pixels.count / 4, pixels: pixels, binning: 1, planeIndex: 0, planeCount: 1, isIncomplete: false)
+            let data = ImageData(plane, isInteger: isInteger, header: FITSHeader(cards: []), axis: nil, options: RenderOptions())!
+            let bytes = [UInt8](Data(base64Encoded: data.pixels)!), c = data.coding
+            let values = stride(from: 0, to: bytes.count, by: 2).map { i -> Double in
+                let code = Double(bytes[i]) + 256 * Double(bytes[i + 1])
+                if code == 65535 { return .nan }
+                if c[1] == 0 { return c[0] + code }
+                let stretched: Double = c[2] + code / 65534 * (c[3] - c[2])
+                return c[0] + c[1] * sinh(stretched)
+            }
+            return (c, values)
+        }
+        XCTAssertEqual(data([-5, 0, 7, 60_000], isInteger: true).values, [-5, 0, 7, 60_000])
+
+        var pixels = (0..<400).map { Float(sin(Double($0))) }
+        pixels[7] = 1e6
+        pixels[8] = .nan
+        let values = data(pixels, isInteger: false).values
+        XCTAssertTrue(values[8].isNaN)
+        XCTAssertEqual(values[7], 1e6, accuracy: 1)
+        XCTAssertEqual(values[100], sin(100), accuracy: 1e-3)
+    }
+
     func testCubeShowsMiddlePlane() throws {
         let url = try write { self.image($0, [4, 4, 3], (0..<48).map { Double($0 / 16) }, [], &$1) }
         let file = try FITSFile(url: url)

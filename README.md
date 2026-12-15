@@ -17,6 +17,8 @@ This is a rewrite of [QLFits](https://github.com/onekiloparsec/QLFits) by Cédri
 
 Graphs show the values under the cursor. Drag to zoom, sideways for a range in wavelength or diagonally for a box, and double-click to return. Buttons above toggle the grid and the markers of common spectral lines, which are at their laboratory wavelengths: in vacuum if the file is known to use it, as SDSS does, and in air otherwise.
 
+Images have controls for the cuts and the stretch. Drag the edges of the range on the histogram to change the contrast, or its middle for the brightness. Drag over the image to zoom, with Shift to move around, and double-click to return. The position, the value and the sky coordinates are shown for the pixel under the cursor, and there are pixel and sky grids. Large images are reduced by averaging, and in files of many only the first ones have the controls.
+
 Extensions: fits, fit, fts, ft, fz, mt, imfits, imfit, uvfits, uvfit, pha, rmf, arf, rsp, pi, lc, evt, att, orb. Gzipped files (`.fits.gz`) are usually not recognised, as macOS takes them for plain gzip archives.
 
 ## Installation

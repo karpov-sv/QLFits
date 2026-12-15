@@ -21,6 +21,9 @@ public struct RenderOptions {
     public var maxHDUs = 50
     public var maxImages = 12
     public var imageSize = 1200
+    /// The first images come with their pixels, to change their look in the page, and larger.
+    public var interactiveImageSize = 2048
+    public var interactivePixels = 4_000_000
 
     public init() {}
 

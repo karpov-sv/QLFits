@@ -1,5 +1,5 @@
 extension PreviewPage {
-    /// Cursor readout, zoom, grid and line markers for the graphs.
+    /// Cursor readout, zoom, grid and line markers for the graphs, and what `imageScript` does for images.
     static let script = #"""
     (function () {
       'use strict';
@@ -252,6 +252,8 @@ extension PreviewPage {
         // A failure leaves the picture as it is
         try { setup(box); } catch (error) { console.error(error); }
       });
+
+    \#(imageScript)
     })();
     """#
 }

@@ -68,6 +68,22 @@ struct SpectralAxis {
             || ((type.isEmpty || type == "LINEAR") && crval > 900 && crval < 60_000 && abs(delta) < 100)
     }
 
+    /// The same for the script of the page.
+    struct Parameters: Encodable {
+        let reference, step, pixel: Double
+        let scale, label: String
+    }
+
+    var parameters: Parameters {
+        let name: String
+        switch scale {
+        case .linear: name = "linear"
+        case .log10: name = "log10"
+        case .naturalLog: name = "ln"
+        }
+        return Parameters(reference: reference, step: step, pixel: pixel, scale: name, label: label.text)
+    }
+
     /// The label of the axis, and whether its unit is only assumed.
     var label: (text: String, isGuess: Bool) {
         if let unit = unit { return ("\(quantity), \(Units.pretty(unit))", false) }

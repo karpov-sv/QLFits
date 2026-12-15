@@ -39,9 +39,9 @@ public struct PreviewPage {
         if let problem = file.problem {
             out += "<p class=\"problem\">The file is damaged or incomplete: \(escapeHTML(problem))</p>"
         }
-        var images = 0
+        var images = 0, pixelBudget = options.interactivePixels
         let hasPictures = file.hdus.contains(where: \.hasData)
-        for hdu in file.hdus { out += section(file, hdu, images: &images, limitHeader: hasPictures) }
+        for hdu in file.hdus { out += section(file, hdu, images: &images, pixelBudget: &pixelBudget, limitHeader: hasPictures) }
         if file.hduCount > file.hdus.count, file.problem == nil {
             out += "<p class=\"note\">Only the first \(file.hdus.count) of \(file.hduCount) HDUs are shown.</p>"
         }
@@ -66,7 +66,7 @@ public struct PreviewPage {
         return found.isEmpty ? "" : "<p class=\"facts\">\(found.joined(separator: " "))</p>"
     }
 
-    private func section(_ file: FITSFile, _ hdu: FITSHDU, images: inout Int, limitHeader: Bool) -> String {
+    private func section(_ file: FITSFile, _ hdu: FITSHDU, images: inout Int, pixelBudget: inout Int, limitHeader: Bool) -> String {
         var kind = "", content = "", notes: [String] = []
 
         switch hdu.content {
@@ -81,7 +81,7 @@ public struct PreviewPage {
                 if images > options.maxImages {
                     notes.append("Image not shown: only the first \(options.maxImages) are.")
                 } else {
-                    (content, notes) = image(file, hdu)
+                    (content, notes) = image(file, hdu, pixelBudget: &pixelBudget)
                 }
             }
         case .table(let rows, let columns):
@@ -117,24 +117,40 @@ public struct PreviewPage {
         return (html, plot.notes + (graph.isClipped ? ["outlying points are cut off"] : []))
     }
 
-    private func image(_ file: FITSFile, _ hdu: FITSHDU) -> (String, [String]) {
+    private func image(_ file: FITSFile, _ hdu: FITSHDU, pixelBudget: inout Int) -> (String, [String]) {
         do {
-            let plane = try file.readPlane(hdu, maxSize: options.imageSize)
+            let isInteractive = pixelBudget > 0
+            let plane = try file.readPlane(hdu, maxSize: isInteractive ? options.interactiveImageSize : options.imageSize)
             guard let image = plane.cgImage(interval: options.interval, stretch: options.stretch, inverted: options.inverted),
                   let png = pngData(image) else { return ("", ["Cannot draw the image"]) }
             let source = attach(png, "hdu\(hdu.index).png")
-            let small = max(plane.width, plane.height) < 400
-            var tag = "<img src=\"\(source)\"\(small ? " class=\"small\"" : "") width=\"\(plane.width)\" height=\"\(plane.height)\">"
             var notes: [String] = []
-            if case .image(let axes, _) = hdu.content {
+            var horizontal: SpectralAxis?
+            var isInteger = false
+            if case .image(let axes, let bitpix) = hdu.content {
+                isInteger = bitpix > 0 && (hdu.header.double("BSCALE") ?? 1) == 1
                 if let axis = SpectralAxis(hdu.header, axis: 1), axis.isExplicit, axes[0] >= 100 {
-                    tag = "<div class=\"spectral\">\(tag)\(Graph.axisSVG(axis, columns: axes[0]))</div>"
+                    horizontal = axis
                     if axis.label.isGuess { notes.append("no wavelength unit given, assumed from the values") }
                 } else if let axis = SpectralAxis(hdu.header, axis: 2), axis.isExplicit, axes[1] >= 100 {
                     let ends = [1, Double(axes[1])].map { String(format: "%.6g", axis.value(pixel: $0)) }
                     notes.append("\(axis.label.text) along the vertical axis: \(ends[0]) to \(ends[1])")
                 }
             }
+
+            // Small images are enlarged, and tall ones kept within the window
+            let w = Double(plane.width), h = Double(plane.height)
+            let isSmall = max(w, h) < 400
+            let shown = horizontal != nil ? "100%" : "\(Int(min(isSmall ? w * 450 / max(w, h) : w, 800 * w / h).rounded(.up)))px"
+            var tag = "<div class=\"frame\(isSmall ? " small" : "")\" style=\"width:\(shown)\">"
+                + "<img src=\"\(source)\" width=\"\(plane.width)\" height=\"\(plane.height)\"></div>"
+            if let axis = horizontal, case .image(let axes, _) = hdu.content { tag += Graph.axisSVG(axis, columns: axes[0]) }
+            if isInteractive, plane.width >= 8, plane.height >= 8,
+               let data = ImageData(plane, isInteger: isInteger, header: hdu.header, axis: horizontal, options: options) {
+                tag += data.html
+                pixelBudget -= plane.pixels.count
+            }
+            tag = "<div class=\"image\">\(tag)</div>"
             if plane.planeCount > 1 { notes.append("plane \(plane.planeIndex + 1) of \(plane.planeCount)") }
             if plane.isIncomplete { notes.append("the file ends before the image does") }
             return (tag, notes)
@@ -192,9 +208,16 @@ public struct PreviewPage {
     .number, .kind, .note { color: var(--dim); } .kind { margin-left: 6px; }
     .note { margin: 6px 10px; font-size: 12px; }
     .problem { color: #d1242f; }
-    img { display: block; margin: 0 auto; max-width: 100%; height: auto; }
-    img.small { width: auto; min-width: min(50%, 400px); max-height: 500px; image-rendering: pixelated; }
-    .spectral img { width: 100%; max-height: none; min-width: 0; } svg.axis { display: block; width: 100%; } .tick { stroke: var(--fg); }
+    .frame { position: relative; margin: 0 auto; max-width: 100%; overflow: hidden; }
+    .frame img { display: block; width: 100%; height: auto; } .frame.small img { image-rendering: pixelated; }
+    .frame canvas, svg.over { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
+    .image .bar + .bar { padding-bottom: 6px; } .image .bar + .frame, .image .frame { cursor: crosshair; -webkit-user-select: none; user-select: none; }
+    svg.over line, svg.over path { stroke: #ffb000; stroke-width: .8; opacity: .75; fill: none; } svg.over .sky path { stroke: #2fd6e8; }
+    svg.over text { fill: #ffd060; font-size: 11px; paint-order: stroke; stroke: rgba(0,0,0,.75); stroke-width: 2.5px; } svg.over .sky text { fill: #8ff0fa; }
+    svg.over rect { fill: rgba(255,255,255,.15); stroke: #ffb000; }
+    svg.histogram { width: 240px; height: 36px; flex: none; background: var(--card); border: 1px solid var(--line); border-radius: 3px; cursor: ew-resize; -webkit-user-select: none; user-select: none; }
+    .histogram g { fill: var(--dim); } .histogram line { stroke: var(--plot1); stroke-width: 2; } .histogram .range { fill: var(--band); }
+    svg.axis { display: block; width: 100%; } .tick { stroke: var(--fg); }
     svg.plot { display: block; width: 100%; height: auto; margin-top: 6px; }
     svg text { fill: var(--fg); } .grid { stroke: var(--line); stroke-width: .7; } .frame { fill: none; stroke: var(--dim); }
     polyline { fill: none; stroke-width: 1; stroke-linejoin: round; } .line0 { stroke: var(--plot0); } .line1 { stroke: var(--plot1); }
