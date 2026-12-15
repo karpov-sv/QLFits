@@ -36,6 +36,6 @@ Building registers the built app with LaunchServices, so QuickLook may use the c
 
 Settings are the app's own `UserDefaults`, which the extensions read through a sandbox exception (`Extension.entitlements`) instead of an App Group, as that would need a developer team. Signing is ad hoc.
 
-File types: extensions are declared in `App/Info.plist`, and types listed in `QLSupportedContentTypes` of both extensions. Other apps may claim FITS under types of their own (AstroImageJ does), and those have to be listed too. `.fits.gz` is seen by macOS as plain gzip unless such an app is installed.
+File types: extensions are declared in `App/Info.plist`, and types listed in `QLSupportedContentTypes` of both extensions. Other apps may claim FITS under types of their own (AstroImageJ does), and those have to be listed too. FITS is deliberately not declared as `public.image`, which Apple's own thumbnailer claims without being able to read FITS. `ThumbnailsAgent` caches which extension serves a type, so kill it (`-9`) after changing types. `.fits.gz` is seen by macOS as plain gzip unless such an app is installed.
 
 ObjCFITSIO is GPL; do not copy its code here, to keep the project MIT.

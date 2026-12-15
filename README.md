@@ -39,6 +39,12 @@ qlmanage -r
 killall Finder
 ```
 
+If files of some type still get no icons, the system process making the thumbnails may remember its choice from before the app was installed. It has to be restarted, followed by the commands above:
+
+```sh
+killall -9 com.apple.quicklook.ThumbnailsAgent
+```
+
 If some icons still do not change, check that "Show icon preview" is on in the view options of the folder (⌘J), and that `pluginkit -mvA | grep -i qlfits` lists both extensions. If it does not, open the app once.
 
 ## License

@@ -37,7 +37,6 @@
 			<string>https://fits.gsfc.nasa.gov</string>
 			<key>UTTypeConformsTo</key>
 			<array>
-				<string>public.image</string>
 				<string>public.data</string>
 			</array>
 			<key>UTTypeTagSpecification</key>
