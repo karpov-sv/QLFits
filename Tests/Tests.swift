@@ -1,0 +1,246 @@
+import CFITSIO
+import XCTest
+@testable import FITSKit
+
+final class Tests: XCTestCase {
+    private var directory: URL!
+
+    override func setUpWithError() throws {
+        directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    }
+
+    override func tearDownWithError() throws {
+        try FileManager.default.removeItem(at: directory)
+    }
+
+    // MARK: Writing of test files
+
+    private func write(_ name: String = "test.fits", _ body: (UnsafeMutablePointer<fitsfile>, inout Int32) -> Void) throws -> URL {
+        let url = directory.appendingPathComponent(name)
+        var fptr: UnsafeMutablePointer<fitsfile>?
+        var status: Int32 = 0
+        ffdkinit(&fptr, url.path, &status)
+        body(try XCTUnwrap(fptr), &status)
+        ffclos(fptr, &status)
+        XCTAssertEqual(status, 0)
+        return url
+    }
+
+    private func image(_ fptr: UnsafeMutablePointer<fitsfile>, _ axes: [Int], _ values: [Double], _ cards: [String] = [],
+                       _ status: inout Int32) {
+        var naxes = axes
+        ffcrim(fptr, DOUBLE_IMG, Int32(axes.count), &naxes, &status)
+        for card in cards { ffprec(fptr, card, &status) }
+        var values = values
+        if !values.isEmpty { ffpprd(fptr, 1, 1, Int64(values.count), &values, &status) }
+    }
+
+    private func table(_ fptr: UnsafeMutablePointer<fitsfile>, _ columns: [(name: String, format: String, unit: String, values: [Double])],
+                       rows: Int, name: String = "DATA", _ status: inout Int32) {
+        func pointers(_ strings: [String]) -> [UnsafeMutablePointer<CChar>?] { strings.map { strdup($0) } }
+        var names = pointers(columns.map(\.name)), formats = pointers(columns.map(\.format)), units = pointers(columns.map(\.unit))
+        ffcrtb(fptr, BINARY_TBL, Int64(rows), Int32(columns.count), &names, &formats, &units, name, &status)
+        for (i, column) in columns.enumerated() {
+            var values = column.values
+            ffpcld(fptr, Int32(i + 1), 1, 1, Int64(values.count), &values, &status)
+        }
+        for pointer in names + formats + units { free(pointer) }
+    }
+
+    private func plot(_ url: URL, hdu: Int = 0) throws -> Plot? {
+        let file = try FITSFile(url: url)
+        return file.plot(for: file.hdus[hdu])
+    }
+
+    private let flux = (0..<100).map { 1 + Double($0 % 7) }
+
+    // MARK: Spectra in images
+
+    func testLinearAxis() throws {
+        let url = try write { self.image($0, [100], self.flux, ["CRVAL1  = 5000.0", "CDELT1  = 2.0", "CRPIX1  = 11.0", "CUNIT1  = 'Angstrom'"], &$1) }
+        let plot = try XCTUnwrap(self.plot(url))
+        XCTAssertEqual(plot.series[0].x[10], 5000)
+        XCTAssertEqual(plot.series[0].x[11], 5002)
+        XCTAssertEqual(plot.series[0].y, flux)
+        XCTAssertEqual(plot.xLabel, "Wavelength, Å")
+        XCTAssertTrue(plot.notes.isEmpty)
+    }
+
+    func testLogarithmicAxes() throws {
+        let iraf = try write("a.fits") { self.image($0, [100], self.flux, ["CRVAL1  = 3.6", "CD1_1   = 0.0001", "DC-FLAG = 1"], &$1) }
+        XCTAssertEqual(try XCTUnwrap(self.plot(iraf)).series[0].x[99], pow(10, 3.6099), accuracy: 1e-6)
+
+        let standard = try write("b.fits") { self.image($0, [100], self.flux, ["CTYPE1  = 'WAVE-LOG'", "CRVAL1  = 5000.0", "CDELT1  = 1.0"], &$1) }
+        XCTAssertEqual(try XCTUnwrap(self.plot(standard)).series[0].x[50], 5000 * exp(50 / 5000.0), accuracy: 1e-6)
+
+        let sdss = try write("c.fits") { self.image($0, [100, 5], (0..<5).flatMap { _ in self.flux }, ["COEFF0  = 3.58", "COEFF1  = 0.0001"], &$1) }
+        let plot = try XCTUnwrap(self.plot(sdss))
+        XCTAssertEqual(plot.series.count, 1)
+        XCTAssertEqual(plot.series[0].x[0], pow(10, 3.58), accuracy: 1e-6)
+    }
+
+    func testNoAxis() throws {
+        let url = try write { self.image($0, [100], self.flux, [], &$1) }
+        let plot = try XCTUnwrap(self.plot(url))
+        XCTAssertEqual(plot.xLabel, "Pixel")
+        XCTAssertEqual(plot.series[0].x.first, 1)
+    }
+
+    func testRowsOfWavelengthAndFlux() throws {
+        let wave = (0..<100).map { 4000 + Double($0) }
+        let url = try write { self.image($0, [100, 3], wave + self.flux + self.flux, [], &$1) }
+        let plot = try XCTUnwrap(self.plot(url))
+        XCTAssertEqual(plot.series[0].x, wave)
+        XCTAssertEqual(plot.series[0].error, flux)
+    }
+
+    func testMultispec() throws {
+        // The second order is a Chebyshev polynomial from 6000 to 6200, its text split between records inside a word
+        let text = "wtype=multispec spec1 = \"1 1 0 5000. 2. 100 0. 1. 2.\" spec2 = \"2 2 2 6000. 2. 100 0. 1. 2. 1. 0. 1 2 1. 100. 6100. 100.\""
+        let characters = Array(text)
+        let cards = stride(from: 0, to: characters.count, by: 68).enumerated().map { i, start -> String in
+            let part = String(characters[start..<min(start + 68, characters.count)])
+            return String(format: "WAT2_%03d= '", i + 1) + part + "'"
+        }
+        let url = try write {
+            self.image($0, [100, 2], self.flux + self.flux, ["CTYPE1  = 'MULTISPE'", "WAT1_001= 'wtype=multispec label=Wavelength units=angstroms'"] + cards, &$1)
+        }
+        let plot = try XCTUnwrap(self.plot(url))
+        XCTAssertEqual(plot.series.count, 2)
+        XCTAssertEqual(plot.series[0].x[1], 5002)
+        XCTAssertEqual(plot.series[1].x[0], 6000, accuracy: 1e-6)
+        XCTAssertEqual(plot.series[1].x[99], 6200, accuracy: 1e-6)
+        XCTAssertEqual(plot.xLabel, "Wavelength, Å")
+    }
+
+    func testCompanionWavelengths() throws {
+        let wave = (0..<100).map { 4000 + Double($0 * $0) }
+        let url = try write {
+            self.image($0, [], [], [], &$1)
+            self.image($0, [100], wave, ["EXTNAME = 'B_WAVELENGTH'"], &$1)
+            self.image($0, [100], self.flux, ["EXTNAME = 'B_FLUX'"], &$1)
+        }
+        XCTAssertEqual(try XCTUnwrap(self.plot(url, hdu: 2)).series[0].x, wave)
+    }
+
+    func testImagesAreNotSpectra() throws {
+        let url = try write { self.image($0, [100, 100], (0..<10_000).map(Double.init), ["CTYPE1  = 'RA---TAN'", "CRVAL1  = 10.0", "CDELT1  = 0.1"], &$1) }
+        XCTAssertNil(try plot(url))
+    }
+
+    // MARK: Tables
+
+    func testTableColumns() throws {
+        let logs = (0..<100).map { 3.6 + Double($0) * 1e-4 }
+        let url = try write {
+            self.table($0, [("flux", "E", "", self.flux), ("loglam", "D", "", logs), ("ivar", "E", "", [0] + [Double](repeating: 4, count: 99))], rows: 100, &$1)
+        }
+        let series = try XCTUnwrap(self.plot(url, hdu: 1)).series[0]
+        XCTAssertEqual(series.x[0], pow(10, 3.6), accuracy: 1e-6)
+        XCTAssertEqual(series.error?[1], 0.5)
+        XCTAssertEqual(series.error?[0].isNaN, true)
+    }
+
+    func testTableOfArrays() throws {
+        let wave = (0..<100).map { 300 + Double($0) }
+        let url = try write {
+            self.table($0, [("WAVE", "100D", "nm", wave + wave), ("FLUX", "100D", "", self.flux + self.flux), ("ERR", "100D", "", self.flux + self.flux)], rows: 2, &$1)
+        }
+        let plot = try XCTUnwrap(self.plot(url, hdu: 1))
+        XCTAssertEqual(plot.series.count, 2)
+        XCTAssertEqual(plot.series[1].x, wave)
+        XCTAssertEqual(plot.series[1].error, flux)
+        XCTAssertEqual(plot.xLabel, "Wavelength, nm")
+    }
+
+    func testXRayAndLightCurve() throws {
+        let index = (0..<100).map(Double.init)
+        let url = try write {
+            self.table($0, [("CHANNEL", "J", "", index), ("COUNTS", "J", "count", self.flux)], rows: 100, name: "SPECTRUM", &$1)
+            self.table($0, [("TIME", "D", "s", index), ("RATE", "E", "", self.flux)], rows: 100, name: "RATE", &$1)
+            self.table($0, [("RA", "D", "deg", index), ("FLUX", "E", "", self.flux)], rows: 100, name: "CATALOG", &$1)
+        }
+        XCTAssertEqual(try plot(url, hdu: 1)?.kind, "X-ray spectrum")
+        XCTAssertEqual(try plot(url, hdu: 2)?.kind, "Light curve")
+        XCTAssertNil(try plot(url, hdu: 3))
+    }
+
+    // MARK: Images
+
+    func testBinning() throws {
+        let url = try write { self.image($0, [5, 4], (0..<20).map(Double.init), [], &$1) }
+        let file = try FITSFile(url: url)
+        let plane = try file.readPlane(file.hdus[0], maxSize: 3)
+        XCTAssertEqual([plane.width, plane.height, plane.binning], [3, 2, 2])
+        XCTAssertEqual(plane.pixels, [3, 5, 6.5, 13, 15, 16.5])
+        // With only one row of every two allowed for
+        XCTAssertEqual(try file.readPlane(file.hdus[0], maxSize: 3, pixelBudget: 10).pixels, [0.5, 2.5, 4, 10.5, 12.5, 14])
+    }
+
+    func testUndefinedPixels() throws {
+        let url = try write { self.image($0, [4, 2], [.nan, 1, 2, 3, .nan, 5, 6, 7], [], &$1) }
+        let file = try FITSFile(url: url)
+        let pixels = try file.readPlane(file.hdus[0], maxSize: 10).pixels
+        XCTAssertTrue(pixels[0].isNaN)
+        XCTAssertEqual(pixels[5], 5)
+    }
+
+    func testCubeShowsMiddlePlane() throws {
+        let url = try write { self.image($0, [4, 4, 3], (0..<48).map { Double($0 / 16) }, [], &$1) }
+        let file = try FITSFile(url: url)
+        let plane = try file.readPlane(file.hdus[0], maxSize: 10)
+        XCTAssertEqual(plane.planeIndex, 1)
+        XCTAssertEqual(Set(plane.pixels), [1])
+    }
+
+    // MARK: Page
+
+    private func page(_ url: URL) -> String {
+        PreviewPage(options: RenderOptions()) { _, name in name }.html(for: url)
+    }
+
+    func testHeaderIsShownAndEscaped() throws {
+        let url = try write("a [1] & b.fits") {
+            self.image($0, [4, 4], (0..<16).map(Double.init), ["OBSERVER= 'O''Neil <x>'    / who & when", "HISTORY   some <b>steps</b>", "HIERARCH ESO DET NAME = 'CCD' / detector"], &$1)
+        }
+        let html = page(url)
+        XCTAssertTrue(html.contains("a [1] &amp; b.fits"))
+        XCTAssertTrue(html.contains("O'Neil &lt;x&gt;"))
+        XCTAssertTrue(html.contains("who &amp; when"))
+        XCTAssertTrue(html.contains("some &lt;b&gt;steps"))
+        XCTAssertTrue(html.contains("ESO DET NAME"))
+        XCTAssertTrue(html.contains("hdu0.png"))
+    }
+
+    func testBrokenFiles() throws {
+        let garbage = directory.appendingPathComponent("garbage.fits")
+        try Data("not a FITS file".utf8).write(to: garbage)
+        XCTAssertTrue(page(garbage).contains("Cannot open the file"))
+        XCTAssertNil(Thumbnail(url: garbage, maximumSize: CGSize(width: 64, height: 64), scale: 1, options: .init()))
+
+        let whole = try write { self.image($0, [100, 100], (0..<10_000).map(Double.init), [], &$1) }
+        let truncated = directory.appendingPathComponent("truncated.fits")
+        try Data(contentsOf: whole).prefix(20_000).write(to: truncated)
+        XCTAssertTrue(page(truncated).contains("NAXIS1"))
+    }
+
+    // MARK: Graph
+
+    func testRangeKeepsLinesAndDropsSpikesAndNoise() {
+        var y = (0..<4000).map { 1 + 0.01 * sin(Double($0) * 1.7) }
+        for i in 0..<21 { y[2000 + i] += 20 * exp(-pow(Double(i - 10) / 3, 2)) }
+        for i in 0..<200 { y[i] = i % 2 == 0 ? 500 : -500 }
+        y[3000] = 1e4
+        let graph = Graph(Plot(kind: "", series: [.init(x: (0..<4000).map(Double.init), y: y)], xLabel: "", yLabel: ""), size: CGSize(width: 800, height: 400))
+        XCTAssertTrue(graph.isClipped)
+        let top = graph.lines[0].filter { $0.x > graph.frame.midX - 5 && $0.x < graph.frame.midX + 5 }.map(\.y).min()!
+        XCTAssertGreaterThan(top, graph.frame.minY)
+        XCTAssertLessThan(top, graph.frame.minY + graph.frame.height / 3)
+    }
+
+    func testTicks() {
+        XCTAssertEqual(Graph.ticks(0, 1, count: 5).map(\.label), ["0.0", "0.2", "0.4", "0.6", "0.8", "1.0"])
+        XCTAssertEqual(Graph.ticks(4990, 7010, count: 4).map(\.label), ["5000", "6000", "7000"])
+    }
+}

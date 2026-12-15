@@ -1,0 +1,42 @@
+import Foundation
+
+/// What the user can change in the app; the extensions read it from the app's preferences.
+public struct RenderOptions {
+    public enum Key {
+        public static let expandHeaders = "expandHeaders"
+        public static let interval = "interval"
+        public static let stretch = "stretch"
+        public static let inverted = "inverted"
+        public static let thumbnailLabels = "thumbnailLabels"
+    }
+
+    /// Show all headers open, and not only those of HDUs with nothing else to show.
+    public var expandHeaders = false
+    public var interval = DisplayInterval.zscale
+    public var stretch = DisplayStretch.linear
+    public var inverted = false
+    public var thumbnailLabels = true
+
+    /// Neither the page nor the wait should grow without limit for files of hundreds of extensions.
+    public var maxHDUs = 50
+    public var maxImages = 12
+    public var imageSize = 1200
+
+    public init() {}
+
+    public init(defaults: UserDefaults?) {
+        self.init()
+        guard let defaults = defaults else { return }
+        if defaults.object(forKey: Key.expandHeaders) != nil { expandHeaders = defaults.bool(forKey: Key.expandHeaders) }
+        if defaults.object(forKey: Key.thumbnailLabels) != nil { thumbnailLabels = defaults.bool(forKey: Key.thumbnailLabels) }
+        inverted = defaults.bool(forKey: Key.inverted)
+        interval = defaults.string(forKey: Key.interval).flatMap(DisplayInterval.init) ?? interval
+        stretch = defaults.string(forKey: Key.stretch).flatMap(DisplayStretch.init) ?? stretch
+    }
+
+    /// The options set in the app, as seen from one of its extensions.
+    public static func fromApp() -> RenderOptions {
+        let id = Bundle.main.object(forInfoDictionaryKey: "AppBundleID") as? String
+        return RenderOptions(defaults: id.flatMap(UserDefaults.init(suiteName:)))
+    }
+}

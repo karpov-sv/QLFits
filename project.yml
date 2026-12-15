@@ -1,0 +1,97 @@
+# XcodeGen spec. After editing it or adding files, run `xcodegen` to regenerate QLFits4.xcodeproj.
+name: QLFits4
+options:
+  bundleIdPrefix: io.github.karpov-sv
+  deploymentTarget:
+    macOS: "12.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    MARKETING_VERSION: 4.0.0
+    CURRENT_PROJECT_VERSION: 1
+    SWIFT_VERSION: 5.0
+    APP_BUNDLE_ID: io.github.karpov-sv.QLFits4
+    # Ad-hoc signing: builds and runs locally without any Apple account.
+    CODE_SIGN_STYLE: Manual
+    CODE_SIGN_IDENTITY: "-"
+    DEVELOPMENT_TEAM: ""
+    SWIFT_INCLUDE_PATHS: $(SRCROOT)/Vendor/cfitsio/include
+    DEAD_CODE_STRIPPING: YES
+    # By path, as with -lz a LIBRARY_PATH set for MacPorts or Homebrew would bring in theirs
+    OTHER_LDFLAGS: $(SDKROOT)/usr/lib/libz.tbd
+targets:
+  cfitsio:
+    type: library.static
+    platform: macOS
+    sources:
+      - path: Vendor/cfitsio/src
+        excludes: ["*.h"]
+    settings:
+      HEADER_SEARCH_PATHS: $(SRCROOT)/Vendor/cfitsio/include
+      GCC_WARN_INHIBIT_ALL_WARNINGS: YES
+      GCC_OPTIMIZATION_LEVEL: 2
+      CLANG_ENABLE_OBJC_WEAK: NO
+      # _REENTRANT: QuickLook may render several files at once.
+      GCC_PREPROCESSOR_DEFINITIONS: _REENTRANT HAVE_UNISTD_H HAVE_FTRUNCATE
+  FITSKit:
+    type: library.static
+    platform: macOS
+    sources: [FITSKit]
+    dependencies:
+      - target: cfitsio
+  QLFits4:
+    type: application
+    platform: macOS
+    sources: [App]
+    settings:
+      PRODUCT_BUNDLE_IDENTIFIER: $(APP_BUNDLE_ID)
+      INFOPLIST_FILE: App/Info.plist
+      COMBINE_HIDPI_IMAGES: YES
+    dependencies:
+      - target: FITSKit
+      - target: QLFitsPreview
+      - target: QLFitsThumbnail
+  QLFitsPreview:
+    type: app-extension
+    platform: macOS
+    sources: [PreviewExtension]
+    settings:
+      PRODUCT_BUNDLE_IDENTIFIER: $(APP_BUNDLE_ID).Preview
+      INFOPLIST_FILE: PreviewExtension/Info.plist
+      CODE_SIGN_ENTITLEMENTS: Extension.entitlements
+    dependencies:
+      - target: FITSKit
+      - sdk: QuickLookUI.framework
+  QLFitsThumbnail:
+    type: app-extension
+    platform: macOS
+    sources: [ThumbnailExtension]
+    settings:
+      PRODUCT_BUNDLE_IDENTIFIER: $(APP_BUNDLE_ID).Thumbnail
+      INFOPLIST_FILE: ThumbnailExtension/Info.plist
+      CODE_SIGN_ENTITLEMENTS: Extension.entitlements
+    dependencies:
+      - target: FITSKit
+      - sdk: QuickLookThumbnailing.framework
+  fitsrender:
+    type: tool
+    platform: macOS
+    sources: [Tool]
+    dependencies:
+      - target: FITSKit
+  Tests:
+    type: bundle.unit-test
+    platform: macOS
+    sources: [Tests]
+    settings:
+      GENERATE_INFOPLIST_FILE: YES
+    dependencies:
+      - target: FITSKit
+schemes:
+  QLFits4:
+    build:
+      targets:
+        QLFits4: all
+        fitsrender: all
+    test:
+      targets: [Tests]
