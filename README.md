@@ -29,6 +29,18 @@ open /Applications/QLFits4.app
 
 The app has the settings, and does not need to keep running. If previews do not appear, check that its extensions are enabled in System Settings, and that no other FITS previewer is.
 
+## Updating the icons
+
+macOS caches thumbnails, so existing files keep their old icons after installing the app or changing its settings. To regenerate them:
+
+```sh
+qlmanage -r cache
+qlmanage -r
+killall Finder
+```
+
+If some icons still do not change, check that "Show icon preview" is on in the view options of the folder (⌘J), and that `pluginkit -mvA | grep -i qlfits` lists both extensions. If it does not, open the app once.
+
 ## License
 
 MIT, see [LICENSE](LICENSE). [CFITSIO](https://heasarc.gsfc.nasa.gov/fitsio/), included in `Vendor/cfitsio`, has [its own](Vendor/cfitsio/License.txt) permissive license.
