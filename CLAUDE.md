@@ -32,9 +32,9 @@ Building registers the built app with LaunchServices, so QuickLook may use the c
   - `Graph` lays a `Plot` out, choosing a range that ignores spikes and noisy ends but keeps emission lines, and outputs it as SVG or Core Graphics.
   - `PreviewPage` makes the HTML. It has to be complete without JavaScript: folding uses `<details>`, graphs are ready-made SVG.
   - `PreviewScript` adds cursor readout, zoom, grid and line markers to the graphs, from the `GraphData` embedded in the page. Scripts run in the preview panel (checked on macOS 15.8). It redraws graphs the way `Graph` does, so keep the two in step.
-  - `ImageScript` does the cuts, zoom, readout and grids of images, from `ImageData`: 16 bit codes of the reduced pixels, up to `interactivePixels` in a page. `SkyCoordinates` only parses the WCS, the projections are in the script. ATLAS files have the same distortion as SIP and TPV both; only the one named in CTYPE is to be applied, while astropy applies the two.
+  - `ImageScript` does the cuts, zoom, readout and grids of images, from `ImageData`: 16 bit codes of the reduced pixels, up to `interactivePixels` in a page, shared by the planes of a cube. `SkyCoordinates` only parses the WCS, the projections are in the script. ATLAS files have the same distortion as SIP and TPV both; only the one named in CTYPE is to be applied, while astropy applies the two.
 - `PreviewExtension`, `ThumbnailExtension`: thin wrappers.
-- `App`: the settings window, and the file type declarations.
+- `App`: the settings window, and the file type declarations. The icon is drawn by `Scripts/make-icon.swift`.
 
 Settings are the app's own `UserDefaults`, which the extensions read through a sandbox exception (`Extension.entitlements`) instead of an App Group, as that would need a developer team. Signing is ad hoc.
 

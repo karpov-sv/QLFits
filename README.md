@@ -4,10 +4,14 @@ QuickLook previews and thumbnails of FITS files for macOS 12 and later: select a
 
 This is a rewrite of [QLFits](https://github.com/onekiloparsec/QLFits) by Cédric Foellmi, whose QuickLook plugin no longer loads on current versions of macOS.
 
+<img src="Resources/spectrum.png" width="49%" alt="Preview of an SDSS spectrum with markers of spectral lines"> <img src="Resources/image.jpg" width="49%" alt="Preview of an image of M51 with a grid of sky coordinates">
+
+<sub>Data: SDSS DR17; Digitized Sky Survey, STScI.</sub>
+
 ## What it shows
 
 - The full header of every HDU
-- Images, including compressed ones, and the middle plane of cubes
+- Images, including compressed ones, and cubes
 - Spectra, with their wavelength axes:
   - 1D images with a linear or logarithmic axis, also in the old SDSS style
   - IRAF multispec, with linear, logarithmic, Chebyshev and Legendre dispersion functions
@@ -15,9 +19,9 @@ This is a rewrite of [QLFits](https://github.com/onekiloparsec/QLFits) by Cédri
 - X-ray (PHA) spectra, and light curves
 - Columns and first rows of tables
 
-Graphs show the values under the cursor. Drag to zoom, sideways for a range in wavelength or diagonally for a box, and double-click to return. Buttons above toggle the grid and the markers of common spectral lines, which are at their laboratory wavelengths: in vacuum if the file is known to use it, as SDSS does, and in air otherwise.
+Graphs show the values under the cursor. Drag to zoom, sideways for a range in wavelength or diagonally for a box, and double-click to return. Buttons above toggle the grid and the markers of common spectral lines, which may be shifted by a velocity or a redshift. Their wavelengths are those in vacuum if the file is known to use it, as SDSS does, and in air otherwise.
 
-Images have controls for the cuts and the stretch. Drag the edges of the range on the histogram to change the contrast, or its middle for the brightness. Drag over the image to zoom, with Shift to move around, and double-click to return. The position, the value and the sky coordinates are shown for the pixel under the cursor, and there are pixel and sky grids. Large images are reduced by averaging, and in files of many only the first ones have the controls.
+Images have controls for the cuts and the stretch. Drag the edges of the range on the histogram to change the contrast, or its middle for the brightness. Drag over the image to zoom, with Shift to move around, and double-click to return. The position, the value and the sky coordinates are shown for the pixel under the cursor, and there are pixel and sky grids. Cubes have a slider for their planes, up to 200 evenly spread ones if there are more. Large images are reduced by averaging, and in files of many only the first ones have the controls.
 
 Extensions: fits, fit, fts, ft, fz, mt, imfits, imfit, uvfits, uvfit, pha, rmf, arf, rsp, pi, lc, evt, att, orb. Gzipped files (`.fits.gz`) are usually not recognised, as macOS takes them for plain gzip archives.
 

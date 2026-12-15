@@ -120,7 +120,14 @@ public struct PreviewPage {
     private func image(_ file: FITSFile, _ hdu: FITSHDU, pixelBudget: inout Int) -> (String, [String]) {
         do {
             let isInteractive = pixelBudget > 0
-            let plane = try file.readPlane(hdu, maxSize: isInteractive ? options.interactiveImageSize : options.imageSize)
+            var planeCount = 1
+            if case .image(let axes, _) = hdu.content { planeCount = axes.dropFirst(2).reduce(1, *) }
+            var size = isInteractive ? options.interactiveImageSize : options.imageSize
+            if isInteractive, planeCount > 1 {
+                // Smaller planes, for a good number of them to fit
+                size = min(size, Int(Double(pixelBudget / min(planeCount, 16)).squareRoot()))
+            }
+            let plane = try file.readPlane(hdu, maxSize: max(size, 16))
             guard let image = plane.cgImage(interval: options.interval, stretch: options.stretch, inverted: options.inverted),
                   let png = pngData(image) else { return ("", ["Cannot draw the image"]) }
             let source = attach(png, "hdu\(hdu.index).png")
@@ -146,17 +153,50 @@ public struct PreviewPage {
                 + "<img src=\"\(source)\" width=\"\(plane.width)\" height=\"\(plane.height)\"></div>"
             if let axis = horizontal, case .image(let axes, _) = hdu.content { tag += Graph.axisSVG(axis, columns: axes[0]) }
             if isInteractive, plane.width >= 8, plane.height >= 8,
-               let data = ImageData(plane, isInteger: isInteger, header: hdu.header, axis: horizontal, options: options) {
+               let (planes, titles) = Optional(planeCount > 1 ? selectPlanes(file, hdu, around: plane, size: max(size, 16), budget: pixelBudget) : ([plane], [""])),
+               let data = ImageData(planes, titles: titles, current: planes.firstIndex { $0.planeIndex == plane.planeIndex } ?? 0, isInteger: isInteger, header: hdu.header, axis: horizontal, options: options) {
                 tag += data.html
-                pixelBudget -= plane.pixels.count
+                pixelBudget -= plane.pixels.count * planes.count
             }
             tag = "<div class=\"image\">\(tag)</div>"
-            if plane.planeCount > 1 { notes.append("plane \(plane.planeIndex + 1) of \(plane.planeCount)") }
+            // With the controls there is a slider instead
+            if plane.planeCount > 1, !tag.contains("<script") { notes.append("plane \(plane.planeIndex + 1) of \(plane.planeCount)") }
             if plane.isIncomplete { notes.append("the file ends before the image does") }
             return (tag, notes)
         } catch {
             return ("", ["Cannot read the image: \(error.localizedDescription)"])
         }
+    }
+
+    /// As many planes of a cube as fit, evenly spread and with the given one among them, and their titles.
+    private func selectPlanes(_ file: FITSFile, _ hdu: FITSHDU, around middle: FITSPlane, size: Int, budget: Int) -> ([FITSPlane], [String]) {
+        let total = middle.planeCount
+        let count = max(1, min(total, budget / middle.pixels.count, 200))
+        var indices = Set([middle.planeIndex])
+        if count > 1 {
+            var even = (0..<count).map { $0 * (total - 1) / (count - 1) }
+            let nearest = even.indices.min { abs(even[$0] - middle.planeIndex) < abs(even[$1] - middle.planeIndex) }!
+            even[nearest] = middle.planeIndex
+            indices = Set(even)
+        }
+        var axis: SpectralAxis?
+        if case .image(let axes, _) = hdu.content, axes.count > 2, axes[2] == total {
+            axis = SpectralAxis(hdu.header, axis: 3).flatMap { $0.isExplicit ? $0 : nil }
+        }
+
+        var planes: [FITSPlane] = [], titles: [String] = []
+        for index in indices.sorted() {
+            guard let plane = index == middle.planeIndex ? middle
+                    : try? file.readPlane(hdu, maxSize: size, plane: index, pixelBudget: 60_000_000 / count) else { continue }
+            planes.append(plane)
+            var title = "plane \(index + 1) of \(total)"
+            if let axis = axis {
+                let parts = axis.label.text.components(separatedBy: ", ")
+                title += ", " + ([parts[0], String(format: "%.6g", axis.value(pixel: Double(index + 1)))] + parts.dropFirst()).joined(separator: " ")
+            }
+            titles.append(title)
+        }
+        return (planes, titles)
     }
 
     private func table(_ file: FITSFile, _ hdu: FITSHDU, rows: Int, columns: [FITSColumn]) -> String {
@@ -231,6 +271,7 @@ public struct PreviewPage {
     .bar { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; padding: 6px 10px 0; font-size: 11px; color: var(--dim); }
     .bar button { font: inherit; color: var(--fg); background: var(--card); border: 1px solid var(--line); border-radius: 5px; padding: 1px 7px; }
     .bar button.on { background: var(--plot0); border-color: var(--plot0); color: var(--bg); }
+    .bar[hidden] { display: none; } .bar input[type=range] { width: 260px; margin: 0; } .bar .amount { min-width: 8em; }
     .bar button[hidden] { display: none; } .bar span { margin-left: 6px; }
     .bar .readout { margin-left: auto; font: 11px ui-monospace, Menlo, monospace; white-space: pre; }
     details { border-top: 1px solid var(--line); } h2 + details { border-top: 0; }

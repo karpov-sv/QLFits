@@ -76,6 +76,7 @@
 		AFB92FA8109AD27F8ECF459E /* FITSHeader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 82C02D6BDE7D426EA491164B /* FITSHeader.swift */; };
 		B44A18E5F8D7EB25A439E9CA /* drvrmem.c in Sources */ = {isa = PBXBuildFile; fileRef = 4C0F624351FE838BA1C02CF2 /* drvrmem.c */; };
 		B564322D4A77C428FE3CB2BC /* IconCache.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9761F47A604D15D6ED06C04D /* IconCache.swift */; };
+		B9624F2ACE3A3FC8F7E80E3E /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 74407B9BA5665E587DB64095 /* Assets.xcassets */; };
 		BEC120984BFDDB05DCE5191D /* QuickLookUI.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = E1606A51223DF2DF18AF517E /* QuickLookUI.framework */; };
 		C13A3AEBABCDE59AF48BC087 /* libFITSKit.a in Frameworks */ = {isa = PBXBuildFile; fileRef = 0D0F3B9B2F68F7C52C7D22C6 /* libFITSKit.a */; };
 		C22A31C9FDE8D6141A1497A1 /* putcoluk.c in Sources */ = {isa = PBXBuildFile; fileRef = D585965D27F7B6C0B3347F1E /* putcoluk.c */; };
@@ -213,6 +214,7 @@
 		66EBADD9956A3EFDF744C7C2 /* GraphData.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GraphData.swift; sourceTree = "<group>"; };
 		69A91F2E9F1548B5B4F1ECA5 /* putcols.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = putcols.c; sourceTree = "<group>"; };
 		6DC396867CCE2B7EDE45E21E /* zuncompress.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = zuncompress.c; sourceTree = "<group>"; };
+		74407B9BA5665E587DB64095 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		750DBE265295A9012252F3A5 /* Plot.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Plot.swift; sourceTree = "<group>"; };
 		79CADF3D578B5D7A820B6035 /* drvrfile.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = drvrfile.c; sourceTree = "<group>"; };
 		7CAC379C8D960663049386DA /* ImageScript.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ImageScript.swift; sourceTree = "<group>"; };
@@ -464,6 +466,7 @@
 		508DFA364FB62884AB301EA4 /* App */ = {
 			isa = PBXGroup;
 			children = (
+				74407B9BA5665E587DB64095 /* Assets.xcassets */,
 				9761F47A604D15D6ED06C04D /* IconCache.swift */,
 				476E0549CEBEC11F487B1874 /* Info.plist */,
 				323FDEF00FC32E330370C6A0 /* QLFitsApp.swift */,
@@ -510,6 +513,7 @@
 			buildConfigurationList = 258DED94E9D7D23C990C8B53 /* Build configuration list for PBXNativeTarget "QLFits4" */;
 			buildPhases = (
 				F4FC600B722A3377A42A0EC1 /* Sources */,
+				6EFE5ED9A842C7A479D2628E /* Resources */,
 				909111598A606D6DE9ABCA24 /* Frameworks */,
 				0190CDAD79EBF89F3AA4882E /* Embed Foundation Extensions */,
 			);
@@ -702,6 +706,17 @@
 			);
 		};
 /* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		6EFE5ED9A842C7A479D2628E /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				B9624F2ACE3A3FC8F7E80E3E /* Assets.xcassets in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
 
 /* Begin PBXShellScriptBuildPhase section */
 		D24A59C1D4390BEA398B8633 /* Copy Swift Objective-C Interface Header */ = {

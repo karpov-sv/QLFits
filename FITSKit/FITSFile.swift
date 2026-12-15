@@ -235,17 +235,17 @@ public final class FITSFile {
         return text.trimmingCharacters(in: .whitespaces)
     }
 
-    /// The image, or the middle plane of a cube, averaged down to at most `maxSize` pixels a side.
+    /// The image, or a plane of a cube, the middle one unless told otherwise, averaged down to at most `maxSize` pixels a side.
     ///
     /// Reads strip by strip, so the memory taken does not depend on the image size. Past
     /// `pixelBudget` only some of the rows go into the average, to bound the time as well.
-    public func readPlane(_ hdu: FITSHDU, maxSize: Int, pixelBudget: Int = 60_000_000) throws -> FITSPlane {
+    public func readPlane(_ hdu: FITSHDU, maxSize: Int, plane wanted: Int? = nil, pixelBudget: Int = 60_000_000) throws -> FITSPlane {
         guard case .image(let axes, _) = hdu.content, axes.count >= 2, hdu.hasData else {
             throw FITSError("Not an image")
         }
         let nx = axes[0], ny = axes[1]
         let planes = axes.dropFirst(2).reduce(1, *)
-        let plane = planes / 2
+        let plane = min(max(wanted ?? planes / 2, 0), planes - 1)
         var start: [Int64] = [1, 1]
         var rest = plane
         for length in axes.dropFirst(2) {

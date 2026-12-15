@@ -244,7 +244,7 @@ final class Tests: XCTestCase {
     func testImageData() throws {
         func data(_ pixels: [Float], isInteger: Bool) -> (coding: [Double], values: [Double]) {
             let plane = FITSPlane(width: 4, height: pixels.count / 4, pixels: pixels, binning: 1, planeIndex: 0, planeCount: 1, isIncomplete: false)
-            let data = ImageData(plane, isInteger: isInteger, header: FITSHeader(cards: []), axis: nil, options: RenderOptions())!
+            let data = ImageData([plane], isInteger: isInteger, header: FITSHeader(cards: []), axis: nil, options: RenderOptions())!
             let bytes = [UInt8](Data(base64Encoded: data.pixels)!), c = data.coding
             let values = stride(from: 0, to: bytes.count, by: 2).map { i -> Double in
                 let code = Double(bytes[i]) + 256 * Double(bytes[i + 1])
@@ -272,6 +272,23 @@ final class Tests: XCTestCase {
         let plane = try file.readPlane(file.hdus[0], maxSize: 10)
         XCTAssertEqual(plane.planeIndex, 1)
         XCTAssertEqual(Set(plane.pixels), [1])
+        XCTAssertEqual(Set(try file.readPlane(file.hdus[0], maxSize: 10, plane: 2).pixels), [2])
+    }
+
+    func testPlanesOfCube() throws {
+        let url = try write {
+            self.image($0, [10, 10, 500], (0..<50_000).map { Double($0 / 100) + Double($0 % 7) / 10 },
+                       ["CTYPE3  = 'WAVE'", "CRVAL3  = 5000.0", "CDELT3  = 2.0", "CUNIT3  = 'Angstrom'"], &$1)
+        }
+        let html = page(url)
+        let json = try XCTUnwrap(html.components(separatedBy: "<script type=\"application/json\">").dropFirst().first?.components(separatedBy: "</script>").first)
+        let object = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any])
+        let titles = try XCTUnwrap(object["planes"] as? [String]), current = try XCTUnwrap(object["current"] as? Int)
+        XCTAssertEqual(titles.count, 200)
+        XCTAssertEqual(titles.first, "plane 1 of 500, Wavelength 5000 Å")
+        XCTAssertEqual(titles.last, "plane 500 of 500, Wavelength 5998 Å")
+        XCTAssertTrue(titles[current].hasPrefix("plane 251 "))
+        XCTAssertEqual((object["cuts"] as? [Any])?.count, 200)
     }
 
     // MARK: Page

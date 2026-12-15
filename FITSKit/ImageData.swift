@@ -9,20 +9,27 @@ struct ImageData: Encodable {
     /// Of the code to value conversion: center, scale, and the first and the last of `asinh((value - center) / scale)`.
     /// With a zero scale the codes are whole numbers counted from the center.
     let coding: [Double]
-    let cuts: [String: [Double]]
+    /// For each of the planes.
+    let cuts: [[String: [Double]]]
+    /// Titles of the planes of a cube, or of as many of them as there is room for; one for a plain image.
+    let planes: [String]
+    /// The plane to start with.
+    let current: Int
     let interval, stretch: String
     let inverted: Bool
     let sky: SkyCoordinates?
     let axis: SpectralAxis.Parameters?
-    /// Base64 of little endian 16 bit codes, the bottom row first; 65535 is for undefined.
+    /// Base64 of little endian 16 bit codes, plane by plane, the bottom row first; 65535 is for undefined.
     let pixels: String
 
     private enum CodingKeys: CodingKey {
-        case width, height, binning, coding, cuts, interval, stretch, inverted, sky, axis
+        case width, height, binning, coding, cuts, planes, current, interval, stretch, inverted, sky, axis
     }
 
-    init?(_ plane: FITSPlane, isInteger: Bool, header: FITSHeader, axis: SpectralAxis?, options: RenderOptions) {
-        let finite = plane.pixels.lazy.filter(\.isFinite)
+    init?(_ planes: [FITSPlane], titles: [String] = [""], current: Int = 0, isInteger: Bool, header: FITSHeader, axis: SpectralAxis?, options: RenderOptions) {
+        guard let plane = planes.first else { return nil }
+        let values = planes.count == 1 ? plane.pixels : planes.flatMap(\.pixels)
+        let finite = values.lazy.filter(\.isFinite)
         guard let low = finite.min(), let high = finite.max(), low < high else { return nil }
         width = plane.width
         height = plane.height
@@ -30,10 +37,14 @@ struct ImageData: Encodable {
         interval = options.interval.rawValue
         stretch = options.stretch.rawValue
         inverted = options.inverted
-        cuts = Dictionary(uniqueKeysWithValues: DisplayInterval.allCases.map {
-            let limits = plane.limits($0)
-            return ($0.rawValue, [Double(limits.low), Double(limits.high)])
-        })
+        self.planes = titles
+        self.current = current
+        cuts = planes.map { plane in
+            Dictionary(uniqueKeysWithValues: DisplayInterval.allCases.map {
+                let limits = plane.limits($0)
+                return ($0.rawValue, [Double(limits.low), Double(limits.high)])
+            })
+        }
         sky = SkyCoordinates(header)
         self.axis = axis?.parameters
 
@@ -41,11 +52,11 @@ struct ImageData: Encodable {
         var codes: [UInt16]
         if isInteger, plane.binning == 1, high - low <= Float(last) {
             coding = [Double(low), 0, 0, 0]
-            codes = plane.pixels.map { $0.isFinite ? UInt16(($0 - low).rounded()) : .max }
+            codes = values.map { $0.isFinite ? UInt16(($0 - low).rounded()) : .max }
         } else {
             // Fine steps where most of the pixels are, and coarser ones for the bright stars
-            let step = max(1, plane.pixels.count / 20_000) | 1
-            let sample = stride(from: 0, to: plane.pixels.count, by: step).map { plane.pixels[$0] }.filter(\.isFinite).sorted()
+            let step = max(1, values.count / 20_000) | 1
+            let sample = stride(from: 0, to: values.count, by: step).map { values[$0] }.filter(\.isFinite).sorted()
             guard !sample.isEmpty else { return nil }
             let center = Double(sample[sample.count / 2])
             var scale = Double(sample[sample.count * 84 / 100] - sample[sample.count * 16 / 100]) / 2
@@ -54,9 +65,9 @@ struct ImageData: Encodable {
             let first = asinh((Double(low) - center) / scale), end = asinh((Double(high) - center) / scale)
             coding = [center, scale, first, end]
             let factor = last / (end - first)
-            codes = [UInt16](repeating: .max, count: plane.pixels.count)
-            let (width, height) = (plane.width, plane.height)
-            plane.pixels.withUnsafeBufferPointer { pixels in
+            codes = [UInt16](repeating: .max, count: values.count)
+            let (width, height) = (plane.width, plane.height * planes.count)
+            values.withUnsafeBufferPointer { pixels in
                 codes.withUnsafeMutableBufferPointer { codes in
                     let codes = codes
                     DispatchQueue.concurrentPerform(iterations: height) { row in

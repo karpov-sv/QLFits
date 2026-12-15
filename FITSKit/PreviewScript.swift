@@ -48,7 +48,7 @@ extension PreviewPage {
         if (!data || !svg) return;
         var fx = data.frame[0], fy = data.frame[1], fw = data.frame[2], fh = data.frame[3];
         var picture = svg.querySelector('.drawing').innerHTML, drawing = svg.querySelector('.drawing'), overlay = svg.querySelector('.overlay');
-        var view = data.range.slice(), shown = {}, start = null;
+        var view = data.range.slice(), shown = {}, start = null, shift = 0;
 
         var bar = document.createElement('div');
         bar.className = 'bar';
@@ -65,7 +65,7 @@ extension PreviewPage {
         if (data.unit && UNITS[data.unit]) {
           label('Lines:');
           Object.keys(LINES).forEach(function (name) {
-            button(name, function (b) { shown[name] = b.classList.toggle('on'); mark(); }, 'Laboratory wavelengths in ' + (data.vacuum ? 'vacuum' : 'air'));
+            button(name, function (b) { shown[name] = b.classList.toggle('on'); mark(); shifter.hidden = !Object.keys(shown).some(function (n) { return n !== 'Sky' && shown[n]; }); }, 'Laboratory wavelengths in ' + (data.vacuum ? 'vacuum' : 'air'));
           });
         }
         var reset = button('Reset zoom', function () { zoom(data.range.slice()); });
@@ -75,6 +75,45 @@ extension PreviewPage {
         readout.textContent = 'drag to zoom';
         bar.appendChild(readout);
         box.insertBefore(bar, svg);
+
+        // Moves the lines of the object, by a velocity or by a redshift
+        var shifter = document.createElement('div'), slider = document.createElement('input'), amount = document.createElement('span');
+        var asRedshift = false, C = 299792.458;
+        shifter.className = 'bar';
+        amount.className = 'amount';
+        shifter.hidden = true;
+        slider.type = 'range';
+        function setShift(z) {
+          shift = Math.max(asRedshift ? 0 : -3000 / C, Math.min(asRedshift ? 7 : 3000 / C, z));
+          slider.value = asRedshift ? Math.sqrt(shift) : shift * C;
+          amount.textContent = asRedshift ? 'z = ' + shift.toFixed(4) : (shift < 0 ? '−' : '+') + Math.abs(Math.round(shift * C)) + ' km/s';
+          mark();
+        }
+        function setMode(redshift) {
+          asRedshift = redshift;
+          // The square root makes room for small redshifts
+          slider.min = redshift ? 0 : -3000; slider.max = redshift ? Math.sqrt(7) : 3000; slider.step = redshift ? 0.0005 : 1;
+          velocity.classList.toggle('on', !redshift); redshifts.classList.toggle('on', redshift);
+          setShift(shift);
+        }
+        function small(text, action, title) {
+          var b = document.createElement('button');
+          b.textContent = text; b.title = title;
+          b.addEventListener('click', action);
+          shifter.appendChild(b);
+          return b;
+        }
+        // One pixel of the graph as it is now: the closer the look, the finer the step
+        function nudge(sign) { setShift(shift + sign * (view[1] - view[0]) / fw / ((view[0] + view[1]) / 2)); }
+        var velocity = small('Velocity', function () { setMode(false); }, 'Shift the lines by up to 3000 km/s');
+        var redshifts = small('Redshift', function () { setMode(true); }, 'Shift the lines up to z = 7');
+        small('−', function () { nudge(-1); }, 'By one pixel of the graph');
+        shifter.appendChild(slider);
+        small('+', function () { nudge(1); }, 'By one pixel of the graph');
+        small('0', function () { setShift(0); }, 'Laboratory wavelengths');
+        shifter.appendChild(amount);
+        slider.addEventListener('input', function () { setShift(asRedshift ? slider.value * slider.value : slider.value / C); });
+        box.insertBefore(shifter, svg);
 
         function px(x) { return fx + (x - view[0]) / (view[1] - view[0]) * fw; }
         function py(y) {
@@ -150,7 +189,7 @@ extension PreviewPage {
           var all = [];
           Object.keys(LINES).forEach(function (name) {
             if (shown[name]) LINES[name].forEach(function (line) {
-              var x = (data.vacuum ? toVacuum(line[1]) : line[1]) * UNITS[data.unit];
+              var x = (data.vacuum ? toVacuum(line[1]) : line[1]) * UNITS[data.unit] * (name === 'Sky' ? 1 : 1 + shift);
               if (inside(x)) all.push({x: px(x), name: line[0], sky: name === 'Sky'});
             });
           });
@@ -196,6 +235,8 @@ extension PreviewPage {
           var digits = Math.max(0, Math.min(8, 3 - Math.floor(Math.log10(view[1] - view[0]))));
           readout.textContent = x.toFixed(Math.max(digits, 1)) + (data.unit ? ' ' + data.unit : '') + '   ' + (y !== 0 && (Math.abs(y) < 0.01 || Math.abs(y) >= 1e5) ? y.toExponential(4) : String(+y.toPrecision(7)));
         }
+
+        setMode(false);
 
         svg.addEventListener('mousedown', function (event) {
           var p = position(event);

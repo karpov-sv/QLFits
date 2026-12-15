@@ -58,13 +58,13 @@ extension PreviewPage {
         if (!data) return;
         var W = data.width, H = data.height, bin = data.binning;
         var codes = null, values = null, source = null, histogram = null, canvas = null;
-        var full = [0, 0, W, H], view = full.slice(), cuts = data.cuts[data.interval].slice(), stretch = data.stretch, inverted = data.inverted;
+        var full = [0, 0, W, H], view = full.slice(), plane = data.current, preset = data.interval, cuts = data.cuts[plane][preset].slice(), stretch = data.stretch, inverted = data.inverted;
         var pixelGrid = false, skyGrid = false, start = null;
 
         // The pixels are only unpacked when needed, as a file may have many images that nobody touches
         function load() {
           if (codes) return;
-          var text = atob(scripts[1].textContent), n = W * H;
+          var text = atob(scripts[1].textContent), n = W * H * data.planes.length;
           codes = new Uint16Array(n);
           for (var i = 0; i < n; i++) codes[i] = text.charCodeAt(2 * i) | text.charCodeAt(2 * i + 1) << 8;
           values = new Float64Array(65535);
@@ -93,7 +93,7 @@ extension PreviewPage {
           select(current);
           return select;
         }
-        var selectCuts = choice('Cuts:', [['zscale', 'zscale'], ['percentile', '99%'], ['minmax', 'Full']], data.interval, function (name) { cuts = data.cuts[name].slice(); paint(); });
+        var selectCuts = choice('Cuts:', [['zscale', 'zscale'], ['percentile', '99%'], ['minmax', 'Full']], data.interval, function (name) { preset = name; cuts = data.cuts[plane][name].slice(); paint(); });
         var selectStretch = choice('Stretch:', [['linear', 'Linear'], ['sqrt', 'Sqrt'], ['asinh', 'Asinh'], ['log', 'Log']], stretch, function (name) { stretch = name; paint(); });
         label('');
         var invert = button('Invert', function (b) { inverted = !inverted; b.classList.toggle('on', inverted); paint(); });
@@ -101,7 +101,7 @@ extension PreviewPage {
         button('Pixel grid', function (b) { pixelGrid = b.classList.toggle('on'); decorate(); });
         if (data.sky) button('Sky grid', function (b) { skyGrid = b.classList.toggle('on'); decorate(); });
         var reset = button('Reset', function () {
-          cuts = data.cuts[data.interval].slice(); stretch = data.stretch; inverted = data.inverted; view = full.slice();
+          preset = data.interval; cuts = data.cuts[plane][preset].slice(); stretch = data.stretch; inverted = data.inverted; view = full.slice();
           selectCuts(data.interval); selectStretch(stretch); invert.classList.toggle('on', inverted);
           paint(); decorate();
         });
@@ -117,6 +117,36 @@ extension PreviewPage {
         tools.appendChild(readout);
         box.insertBefore(bar, frame);
         box.insertBefore(tools, frame);
+        if (data.planes.length > 1) {
+          var planes = document.createElement('div'), slider = document.createElement('input'), title = document.createElement('span');
+          planes.className = 'bar';
+          slider.type = 'range';
+          slider.min = 0; slider.max = data.planes.length - 1; slider.step = 1; slider.value = plane;
+          var go = function (n) {
+            n = Math.max(0, Math.min(data.planes.length - 1, n));
+            title.textContent = data.planes[n];
+            slider.value = n;
+            if (n === plane) return;
+            plane = n;
+            histogram = null;
+            // Cuts set by hand stay, for the planes to be compared
+            if (preset) cuts = data.cuts[plane][preset].slice();
+            later(paint);
+          };
+          var step = function (text, d) {
+            var b = document.createElement('button');
+            b.textContent = text;
+            b.addEventListener('click', function () { go(plane + d); });
+            planes.appendChild(b);
+          };
+          step('◀', -1);
+          planes.appendChild(slider);
+          step('▶', 1);
+          planes.appendChild(title);
+          slider.addEventListener('input', function () { go(+slider.value); });
+          title.textContent = data.planes[plane];
+          box.insertBefore(planes, frame);
+        }
         var overlay = document.createElementNS(NS, 'svg');
         overlay.setAttribute('class', 'over');
         frame.appendChild(overlay);
@@ -139,7 +169,7 @@ extension PreviewPage {
           for (var i = 0; i < 65535; i++) table[i] = 0xff000000 | grey(values[i]) * 0x010101;
           table[65535] = inverted ? 0xffffffff : 0xff000000;
           for (var y = 0; y < H; y++) {
-            var from = y * W, to = (H - 1 - y) * W;
+            var from = (plane * H + y) * W, to = (H - 1 - y) * W;
             for (var x = 0; x < W; x++) out[to + x] = table[codes[from + x]];
           }
           context.putImageData(picture, 0, 0);
@@ -160,7 +190,7 @@ extension PreviewPage {
           context.imageSmoothingEnabled = canvas.width < view[2] * 1.5;
           context.imageSmoothingQuality = 'high';
           context.drawImage(source, view[0], view[1], view[2], view[3], 0, 0, canvas.width, canvas.height);
-          reset.hidden = isFull() && stretch === data.stretch && inverted === data.inverted && cuts.join() === data.cuts[data.interval].join();
+          reset.hidden = isFull() && stretch === data.stretch && inverted === data.inverted && cuts.join() === data.cuts[plane][data.interval].join();
         }
         function isFull() { return view.join() === full.join(); }
 
@@ -176,9 +206,10 @@ extension PreviewPage {
         }
         function buildHistogram() {
           load();
-          var top = 0, i, counts = new Array(120).fill(0);
+          var top = 0, i, counts = new Array(120).fill(0), first = plane * W * H, end = first + W * H;
+          // The same scale for all the planes
           for (i = 0; i < codes.length; i++) if (codes[i] !== 65535 && codes[i] > top) top = codes[i];
-          for (i = 0; i < codes.length; i++) if (codes[i] !== 65535) counts[Math.min(119, Math.floor(codes[i] / (top + 1) * 120))]++;
+          for (i = first; i < end; i++) if (codes[i] !== 65535) counts[Math.min(119, Math.floor(codes[i] / (top + 1) * 120))]++;
           var most = Math.log(1 + Math.max.apply(null, counts));
           histogram = {top: top, bars: counts.map(function (n, i) {
             var h = 30 * Math.log(1 + n) / most;
@@ -221,6 +252,7 @@ extension PreviewPage {
             if (grip.kind !== 'low') b = Math.min(240, grip.kind === 'high' ? Math.max(a + 1, b + d) : b + d);
             cuts = [valueOf(a / 240 * histogram.top), valueOf(b / 240 * histogram.top)];
             selectCuts('');
+            preset = null;
             readout.textContent = 'cuts ' + short(cuts[0]) + ' – ' + short(cuts[1]);
             later(paint);
             return;
@@ -291,7 +323,7 @@ extension PreviewPage {
           load();
           var col = Math.floor(view[0] + p.x * view[2]), row = H - 1 - Math.floor(view[1] + p.y * view[3]);
           if (col < 0 || col >= W || row < 0 || row >= H) return;
-          var at = pixelAt(p.x, p.y), code = codes[row * W + col], text = 'x ' + Math.round(at[0]) + '  y ' + Math.round(at[1]);
+          var at = pixelAt(p.x, p.y), code = codes[(plane * H + row) * W + col], text = 'x ' + Math.round(at[0]) + '  y ' + Math.round(at[1]);
           if (data.axis) text += '  ' + axisValue(at[0]).toFixed(2);
           if (data.sky) {
             var s = skyAt(data.sky, at[0], at[1]);
