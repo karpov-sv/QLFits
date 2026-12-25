@@ -37,6 +37,11 @@ targets:
     type: library.static
     platform: macOS
     sources: [FITSKit]
+    settings:
+      configs:
+        # QuickLook may well use the Debug build after a test run, and without this it takes seconds for an image
+        Debug:
+          SWIFT_OPTIMIZATION_LEVEL: -O
     dependencies:
       - target: cfitsio
   QLFits4:

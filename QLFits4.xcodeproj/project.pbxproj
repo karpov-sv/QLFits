@@ -1059,6 +1059,7 @@
 				PRODUCT_BUNDLE_IDENTIFIER = "io.github.karpov-sv.FITSKit";
 				SDKROOT = macosx;
 				SKIP_INSTALL = YES;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
 			};
 			name = Debug;
 		};
