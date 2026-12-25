@@ -1,6 +1,60 @@
 extension PreviewPage {
+    /// The same as `FITSPlane.limits`, for a part of an image. On its own for the tests to compare the two.
+    static let cutsScript = #"""
+      // The range of values to spread between black and white: of `n` pixels, given by a function of their number
+      function limits(n, at, interval) {
+        // An odd step, not to follow the columns of the image
+        var step = Math.max(1, Math.floor(n / 50000)) | 1, sample = [], i, v;
+        for (i = 0; i < n; i += step) { v = at(i); if (isFinite(v)) sample.push(v); }
+        sample = Float64Array.from(sample).sort();
+        var count = sample.length, first = sample[0], last = sample[count - 1], range;
+        if (!(first < last)) { v = count ? first : 0; return [v - 1, v + 1]; }
+        if (interval === 'minmax') {
+          range = [Infinity, -Infinity];
+          for (i = 0; i < n; i++) { v = at(i); if (v < range[0]) range[0] = v; if (v > range[1]) range[1] = v; }
+        } else if (interval === 'percentile') {
+          range = [sample[Math.floor(count / 200)], sample[count - 1 - Math.floor(count / 200)]];
+        } else {
+          range = zscale(sample);
+        }
+        return range[0] < range[1] ? range : [first, last];
+      }
+
+      function zscale(sorted) {
+        var step = Math.max(1, Math.floor(sorted.length / 1000)), values = sorted.filter(function (v, i) { return i % step === 0; }), n = values.length, i, j;
+        if (n <= 5) return [sorted[0], sorted[sorted.length - 1]];
+        var center = Math.floor((n - 1) / 2), median = n % 2 ? values[center] : (values[center] + values[center + 1]) / 2;
+        var least = Math.max(5, Math.floor(n / 2)), reach = Math.floor(Math.max(1, Math.floor(n / 100)) / 2);
+        var good = new Uint8Array(n).fill(1), left = n, slope = 0;
+        for (var pass = 0; pass < 5; pass++) {
+          var sx = 0, sy = 0, sxx = 0, sxy = 0, count = 0, squares = 0;
+          for (i = 0; i < n; i++) if (good[i]) { sx += i; sy += values[i]; sxx += i * i; sxy += i * values[i]; count++; }
+          var determinant = count * sxx - sx * sx;
+          if (determinant === 0) break;
+          slope = (count * sxy - sx * sy) / determinant;
+          var intercept = (sy - slope * sx) / count;
+          var residuals = values.map(function (v, i) { return Math.abs(v - intercept - slope * i); });
+          for (i = 0; i < n; i++) if (good[i]) squares += residuals[i] * residuals[i];
+          var threshold = 2.5 * Math.sqrt(squares / count), next = new Uint8Array(n).fill(1), now = 0;
+          for (i = 0; i < n; i++) {
+            if (residuals[i] > threshold) for (j = Math.max(0, i - reach); j <= Math.min(n - 1, i + reach); j++) next[j] = 0;
+            else if (!good[i]) next[i] = 0;
+          }
+          for (i = 0; i < n; i++) now += next[i];
+          var isDone = now < least || now === left;
+          left = now;
+          if (isDone) break;
+          good = next;
+        }
+        if (left < least) return [values[0], values[n - 1]];
+        slope /= 0.25;
+        return [Math.max(values[0], median - center * slope), Math.min(values[n - 1], median + (n - 1 - center) * slope)];
+      }
+    """#
+
     /// Cuts, stretch, colours, zoom, readout, grids and spectral lines for the images. Goes inside the function of `script`.
-    static let imageScript = #"""
+    static let imageScript = cutsScript + #"""
+
       var RAD = Math.PI / 180;
 
       // Colours to interpolate between, from the lowest values to the highest. Most are those of matplotlib
@@ -84,9 +138,9 @@ extension PreviewPage {
         var W = data.width, H = data.height, bin = data.binning;
         var codes = null, values = null, source = null, histogram = null, canvas = null;
         var full = [0, 0, W, H], view = full.slice(), plane = data.current, preset = data.interval, cuts = data.cuts[plane][preset].slice(), stretch = data.stretch, inverted = data.inverted;
-        var pixelGrid = false, skyGrid = false, compass = false, colours = 'Grey', start = null, lines = null;
+        var pixelGrid = false, skyGrid = false, compass = false, colours = 'Grey', start = null, lines = null, local = false;
 
-        // The pixels are only unpacked when needed, as a file may have many images that nobody touches
+        // The pixels are only unpacked when needed, for the page to open quickly
         function load() {
           if (codes) return;
           var text = atob(scripts[1].textContent), n = W * H * data.planes.length;
@@ -118,7 +172,29 @@ extension PreviewPage {
           select(current);
           return select;
         }
-        var selectCuts = choice('Cuts:', [['zscale', 'zscale'], ['percentile', '99%'], ['minmax', 'Full']], data.interval, function (name) { preset = name; cuts = data.cuts[plane][name].slice(); paint(); });
+        var selectCuts = choice('Cuts:', [['zscale', 'zscale'], ['percentile', '99%'], ['minmax', 'Full']], data.interval, function (name) { preset = name; cuts = automatic(); paint(); });
+        var localButton = button('Local', function () {
+          setLocal(!local);
+          if (local) { preset = preset || data.interval; cuts = automatic(); } else preset = null;
+          // Turned off, it leaves the cuts as they are, as if set by hand
+          selectCuts(preset || '');
+          paint();
+        });
+        localButton.title = 'Cuts for the part of the image in sight';
+        function setLocal(on) { local = on; localButton.classList.toggle('on', on); }
+        // The cuts chosen, of the part in sight if they are to be local
+        function automatic() {
+          if (!local || isFull()) return data.cuts[plane][preset].slice();
+          load();
+          var x = Math.floor(view[0]), top = Math.floor(view[1]), w = Math.min(W, Math.ceil(view[0] + view[2])) - x, h = Math.min(H, Math.ceil(view[1] + view[3])) - top;
+          var from = (plane * H + H - top - h) * W + x;
+          return limits(w * h, function (i) { return values[codes[from + Math.floor(i / w) * W + i % w]]; }, preset);
+        }
+        // Once another part is in sight
+        function moved() {
+          if (local) cuts = automatic();
+          if (local || !source) paint(); else show();
+        }
         var selectStretch = choice('Stretch:', [['linear', 'Linear'], ['sqrt', 'Sqrt'], ['asinh', 'Asinh'], ['log', 'Log']], stretch, function (name) { stretch = name; paint(); });
         label('');
         var invert = button('Invert', function (b) { inverted = !inverted; b.classList.toggle('on', inverted); paint(); });
@@ -146,7 +222,8 @@ extension PreviewPage {
         if (data.sky) button('Sky grid', function (b) { skyGrid = b.classList.toggle('on'); decorate(); });
         if (data.sky) button('N/E', function (b) { compass = b.classList.toggle('on'); decorate(); }).title = 'Arrows to the north and the east';
         var reset = button('Reset', function () {
-          preset = data.interval; cuts = data.cuts[plane][preset].slice(); stretch = data.stretch; inverted = data.inverted; view = full.slice();
+          view = full.slice(); setLocal(false);
+          preset = data.interval; cuts = automatic(); stretch = data.stretch; inverted = data.inverted;
           selectCuts(data.interval); selectStretch(stretch); selectColours('Grey'); invert.classList.toggle('on', inverted);
           paint(); decorate();
         });
@@ -186,7 +263,7 @@ extension PreviewPage {
             plane = n;
             histogram = null;
             // Cuts set by hand stay, for the planes to be compared
-            if (preset) cuts = data.cuts[plane][preset].slice();
+            if (preset) cuts = automatic();
             later(paint);
           };
           var step = function (text, d) {
@@ -247,7 +324,7 @@ extension PreviewPage {
           context.imageSmoothingEnabled = canvas.width < view[2] * 1.5;
           context.imageSmoothingQuality = 'high';
           context.drawImage(source, view[0], view[1], view[2], view[3], 0, 0, canvas.width, canvas.height);
-          reset.hidden = isFull() && stretch === data.stretch && inverted === data.inverted && colours === 'Grey' && cuts.join() === data.cuts[plane][data.interval].join();
+          reset.hidden = isFull() && !local && stretch === data.stretch && inverted === data.inverted && colours === 'Grey' && cuts.join() === data.cuts[plane][data.interval].join();
         }
         function isFull() { return view.join() === full.join(); }
 
@@ -310,6 +387,7 @@ extension PreviewPage {
             cuts = [valueOf(a / 240 * histogram.top), valueOf(b / 240 * histogram.top)];
             selectCuts('');
             preset = null;
+            setLocal(false);
             readout.textContent = 'cuts ' + short(cuts[0]) + ' – ' + short(cuts[1]);
             later(paint);
             return;
@@ -340,8 +418,10 @@ extension PreviewPage {
               var least = Math.min(1, Math.max(6 / view[2], 2 / view[3]));
               if (r[2] < least) r = [Math.min(r[0], 1 - least), Math.min(r[1], 1 - least), least, least];
               view = [view[0] + r[0] * view[2], view[1] + r[1] * view[3], r[2] * view[2], r[3] * view[3]];
-              if (source) show(); else paint();
+              moved();
             }
+          } else if (s.pan && local) {
+            moved();
           }
           decorate();
         });
@@ -368,7 +448,7 @@ extension PreviewPage {
           event.preventDefault();
           if (isFull()) return;
           view = full.slice();
-          show(); decorate();
+          moved(); decorate();
         });
 
         // Pixels of the file, counted from 1 and from the bottom, for a position in the frame
@@ -524,8 +604,8 @@ extension PreviewPage {
         }
 
         window.addEventListener('resize', function () { if (canvas) show(); if (pixelGrid || skyGrid || compass || lines) decorate(); });
-        // The histogram appears with the pointer, for pages of many images to open quickly
-        box.addEventListener('mouseenter', function () { if (!histogram) drawHistogram(); });
+        // After the page is on the screen, not to delay it
+        requestAnimationFrame(function () { setTimeout(function () { if (!histogram) drawHistogram(); }); });
       }
 
       document.querySelectorAll('.image').forEach(function (box) {

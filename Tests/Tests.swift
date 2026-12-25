@@ -1,4 +1,5 @@
 import CFITSIO
+import JavaScriptCore
 import XCTest
 @testable import FITSKit
 
@@ -244,6 +245,29 @@ final class Tests: XCTestCase {
         let pixels = try file.readPlane(file.hdus[0], maxSize: 10).pixels
         XCTAssertTrue(pixels[0].isNaN)
         XCTAssertEqual(pixels[5], 5)
+    }
+
+    func testCutsOfScript() throws {
+        let context = try XCTUnwrap(JSContext())
+        context.evaluateScript(PreviewPage.cutsScript)
+        var random = SystemRandomNumberGenerator()
+        func noise() -> Float { (0..<12).reduce(-6) { sum, _ in sum + Float.random(in: 0..<1, using: &random) } }
+        let sky = (0..<90_000).map { 100 + noise() + ($0 % 97 == 0 ? Float($0 % 1000) : 0) }
+        let images: [String: [Float]] = [
+            "stars": sky, "gaps": sky.enumerated().map { $0 % 5 == 0 ? .nan : $1 }, "gradient": (0..<5000).map { Float($0) + noise() },
+            "small": [3, 1, 2, 7], "constant": [Float](repeating: 5, count: 100), "mask": (0..<1000).map { $0 == 500 ? 1 : 0 }, "undefined": [.nan, .nan],
+        ]
+        for (name, pixels) in images {
+            let plane = FITSPlane(width: pixels.count, height: 1, pixels: pixels, binning: 1, planeIndex: 0, planeCount: 1, isIncomplete: false)
+            context.setObject(pixels.map(Double.init), forKeyedSubscript: "pixels" as NSString)
+            for interval in DisplayInterval.allCases {
+                let expected = plane.limits(interval)
+                let found = try XCTUnwrap(context.evaluateScript("limits(pixels.length, function (i) { return pixels[i]; }, '\(interval.rawValue)')")?.toArray() as? [Double], name)
+                XCTAssertEqual(found[0], Double(expected.low), accuracy: 1e-3, "\(name), \(interval)")
+                XCTAssertEqual(found[1], Double(expected.high), accuracy: 1e-3, "\(name), \(interval)")
+            }
+        }
+        XCTAssertNil(context.exception)
     }
 
     func testStretches() throws {
