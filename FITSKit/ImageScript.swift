@@ -1,5 +1,5 @@
 extension PreviewPage {
-    /// Cuts, stretch, colours, zoom, readout and grids for the images. Goes inside the function of `script`.
+    /// Cuts, stretch, colours, zoom, readout, grids and spectral lines for the images. Goes inside the function of `script`.
     static let imageScript = #"""
       var RAD = Math.PI / 180;
 
@@ -84,7 +84,7 @@ extension PreviewPage {
         var W = data.width, H = data.height, bin = data.binning;
         var codes = null, values = null, source = null, histogram = null, canvas = null;
         var full = [0, 0, W, H], view = full.slice(), plane = data.current, preset = data.interval, cuts = data.cuts[plane][preset].slice(), stretch = data.stretch, inverted = data.inverted;
-        var pixelGrid = false, skyGrid = false, compass = false, colours = 'Grey', start = null;
+        var pixelGrid = false, skyGrid = false, compass = false, colours = 'Grey', start = null, lines = null;
 
         // The pixels are only unpacked when needed, as a file may have many images that nobody touches
         function load() {
@@ -162,6 +162,16 @@ extension PreviewPage {
         tools.appendChild(readout);
         box.insertBefore(bar, frame);
         box.insertBefore(maps, frame);
+        if (data.axis && UNITS[data.axis.unit]) {
+          var lineBar = document.createElement('div');
+          lineBar.className = 'bar';
+          lines = lineControls(lineBar, data.axis.unit, data.axis.vacuum, function () {
+            var ends = [pixelAt(0, 1), pixelAt(1, 0)].map(function (p) { return axisValue(p[data.axis.vertical ? 1 : 0]); });
+            return Math.abs((ends[1] - ends[0]) / (data.axis.vertical ? frame.clientHeight : frame.clientWidth) / ((ends[0] + ends[1]) / 2));
+          }, function () { if (lines) decorate(); });
+          box.insertBefore(lineBar, frame);
+          box.insertBefore(lines.shifter, frame);
+        }
         box.insertBefore(tools, frame);
         if (data.planes.length > 1) {
           var planes = document.createElement('div'), slider = document.createElement('input'), title = document.createElement('span');
@@ -371,7 +381,7 @@ extension PreviewPage {
           var col = Math.floor(view[0] + p.x * view[2]), row = H - 1 - Math.floor(view[1] + p.y * view[3]);
           if (col < 0 || col >= W || row < 0 || row >= H) return;
           var at = pixelAt(p.x, p.y), code = codes[(plane * H + row) * W + col], text = 'x ' + Math.round(at[0]) + '  y ' + Math.round(at[1]);
-          if (data.axis) text += '  ' + axisValue(at[0]).toFixed(2);
+          if (data.axis) text += '  ' + axisValue(at[data.axis.vertical ? 1 : 0]).toFixed(2);
           if (data.sky) {
             var s = skyAt(data.sky, at[0], at[1]);
             if (s) text += '  ' + (data.sky.equatorial ? sexagesimal(s[0] / 15, 2) + ' ' + sexagesimal(s[1], 1, true) : s[0].toFixed(5) + ' ' + s[1].toFixed(5));
@@ -415,6 +425,7 @@ extension PreviewPage {
               out += '<line x1="0" x2="' + w + '" y1="' + y + '" y2="' + y + '"/><text x="3" y="' + (+y - 3) + '">' + t.label + '</text>';
             });
           }
+          if (lines) out += drawLines(w, h);
           if (skyGrid) out += drawSky(w, h);
           if (compass) out += drawCompass(w, h);
           if (start && start.end && !start.pan) {
@@ -423,6 +434,23 @@ extension PreviewPage {
           }
           overlay.innerHTML = out;
           redrawAxis();
+        }
+
+        // Spectral lines across the spectrum
+        function drawLines(w, h) {
+          var vertical = data.axis.vertical, k = vertical ? 1 : 0, size = vertical ? h : w;
+          var first = pixelAt(0, 1)[k], last = pixelAt(1, 0)[k], paths = {'': '', dim: ''}, all = '', labels = '';
+          lines.marks(function (value) {
+            var t = (axisPixel(value) - first) / (last - first);
+            return t >= 0 && t <= 1 ? (vertical ? 1 - t : t) * size : null;
+          }).forEach(function (line) {
+            var p = line.x.toFixed(1), c = line.sky ? 'dim' : '', d = vertical ? 'M0 ' + p + 'H' + w : 'M' + p + ' 0V' + h;
+            paths[c] += d; all += d;
+            if (line.labelled) labels += '<text class="' + c + '" ' + (vertical ? 'x="3" y="' + (line.x - 3).toFixed(1) + '"'
+              : 'transform="translate(' + (line.x - 3).toFixed(1) + ' 4) rotate(-90)" text-anchor="end"') + '>' + line.name + '</text>';
+          });
+          if (!all) return '';
+          return '<g class="lines"><path class="halo" d="' + all + '"/><path d="' + paths[''] + '"/><path class="dim" d="' + paths.dim + '"/>' + labels + '</g>';
         }
 
         // Arrows to the north and the east in the corner, for the middle of what is in sight
@@ -495,7 +523,7 @@ extension PreviewPage {
           return '<g class="sky">' + out + '</g>';
         }
 
-        window.addEventListener('resize', function () { if (canvas) show(); if (pixelGrid || skyGrid || compass) decorate(); });
+        window.addEventListener('resize', function () { if (canvas) show(); if (pixelGrid || skyGrid || compass || lines) decorate(); });
         // The histogram appears with the pointer, for pages of many images to open quickly
         box.addEventListener('mouseenter', function () { if (!histogram) drawHistogram(); });
       }

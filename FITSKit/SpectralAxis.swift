@@ -87,16 +87,21 @@ struct SpectralAxis {
     struct Parameters: Encodable {
         let reference, step, pixel: Double
         let scale, label: String
+        /// Of wavelengths only, for spectral lines to be marked.
+        let unit: String?
+        let vacuum, vertical: Bool
     }
 
-    var parameters: Parameters {
+    func parameters(isVertical: Bool) -> Parameters {
         let name: String
         switch scale {
         case .linear: name = "linear"
         case .log10: name = "log10"
         case .naturalLog: name = "ln"
         }
-        return Parameters(reference: reference, step: step, pixel: pixel, scale: name, label: label.text)
+        return Parameters(reference: reference, step: step, pixel: pixel, scale: name, label: label.text,
+                          unit: quantity == "Wavelength" ? unit.map(Units.pretty) ?? Units.guess([value(pixel: 1)]) : nil,
+                          vacuum: isVacuum, vertical: isVertical)
     }
 
     /// The label of the axis, and whether its unit is only assumed.

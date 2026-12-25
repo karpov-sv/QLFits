@@ -43,38 +43,31 @@ extension PreviewPage {
         return result;
       }
 
-      function setup(box) {
-        var data = JSON.parse(box.querySelector('script').textContent), svg = box.querySelector('svg');
-        if (!data || !svg) return;
-        var fx = data.frame[0], fy = data.frame[1], fw = data.frame[2], fh = data.frame[3];
-        var picture = svg.querySelector('.drawing').innerHTML, drawing = svg.querySelector('.drawing'), overlay = svg.querySelector('.overlay');
-        var view = data.range.slice(), shown = {}, start = null, shift = 0;
-
-        var bar = document.createElement('div');
-        bar.className = 'bar';
-        function button(text, action, title) {
+      // Buttons for the groups of spectral lines, added to a bar, and another bar to shift them.
+      // One pixel is given as a part of the wavelength, and `changed` is called when the lines are to be drawn anew
+      function lineControls(bar, unit, vacuum, pixel, changed) {
+        var shown = {}, shift = 0;
+        var label = document.createElement('span');
+        label.textContent = 'Lines:';
+        bar.appendChild(label);
+        function button(text, action) {
           var b = document.createElement('button');
-          b.textContent = text;
-          if (title) b.title = title;
-          b.addEventListener('click', function () { action(b); });
+          b.textContent = text; b.title = title;
+          b.addEventListener('click', action);
           bar.appendChild(b);
           return b;
         }
-        function label(text) { var s = document.createElement('span'); s.textContent = text; bar.appendChild(s); }
-        button('Grid', function (b) { b.classList.toggle('on'); svg.classList.toggle('nogrid'); }).classList.add('on');
-        if (data.unit && UNITS[data.unit]) {
-          label('Lines:');
-          Object.keys(LINES).forEach(function (name) {
-            button(name, function (b) { shown[name] = b.classList.toggle('on'); mark(); shifter.hidden = !Object.keys(shown).some(function (n) { return n !== 'Sky' && shown[n]; }); }, 'Laboratory wavelengths in ' + (data.vacuum ? 'vacuum' : 'air'));
-          });
-        }
-        var reset = button('Reset zoom', function () { zoom(data.range.slice()); });
-        reset.hidden = true;
-        var readout = document.createElement('span');
-        readout.className = 'readout';
-        readout.textContent = 'drag to zoom';
-        bar.appendChild(readout);
-        box.insertBefore(bar, svg);
+        var names = Object.keys(LINES), title = 'Laboratory wavelengths in ' + (vacuum ? 'vacuum' : 'air'), groups = [];
+        var isAll = function () { return names.every(function (name) { return shown[name]; }); };
+        var choose = function (chosen, on) {
+          chosen.forEach(function (name) { shown[name] = on; });
+          groups.forEach(function (b, i) { b.classList.toggle('on', !!shown[names[i]]); });
+          all.classList.toggle('on', isAll());
+          shifter.hidden = !names.some(function (name) { return name !== 'Sky' && shown[name]; });
+          changed();
+        };
+        var all = button('All', function () { choose(names, !isAll()); });
+        names.forEach(function (name) { groups.push(button(name, function () { choose([name], !shown[name]); })); });
 
         // Moves the lines of the object, by a velocity or by a redshift
         var shifter = document.createElement('div'), slider = document.createElement('input'), amount = document.createElement('span');
@@ -87,7 +80,7 @@ extension PreviewPage {
           shift = Math.max(asRedshift ? 0 : -3000 / C, Math.min(asRedshift ? 7 : 3000 / C, z));
           slider.value = asRedshift ? Math.sqrt(shift) : shift * C;
           amount.textContent = asRedshift ? 'z = ' + shift.toFixed(4) : (shift < 0 ? '−' : '+') + Math.abs(Math.round(shift * C)) + ' km/s';
-          mark();
+          changed();
         }
         function setMode(redshift) {
           asRedshift = redshift;
@@ -103,17 +96,65 @@ extension PreviewPage {
           shifter.appendChild(b);
           return b;
         }
-        // One pixel of the graph as it is now: the closer the look, the finer the step
-        function nudge(sign) { setShift(shift + sign * (view[1] - view[0]) / fw / ((view[0] + view[1]) / 2)); }
+        // One pixel of the picture as it is now: the closer the look, the finer the step
+        function nudge(sign) { setShift(shift + sign * pixel()); }
         var velocity = small('Velocity', function () { setMode(false); }, 'Shift the lines by up to 3000 km/s');
         var redshifts = small('Redshift', function () { setMode(true); }, 'Shift the lines up to z = 7');
-        small('−', function () { nudge(-1); }, 'By one pixel of the graph');
+        small('−', function () { nudge(-1); }, 'By one pixel');
         shifter.appendChild(slider);
-        small('+', function () { nudge(1); }, 'By one pixel of the graph');
+        small('+', function () { nudge(1); }, 'By one pixel');
         small('0', function () { setShift(0); }, 'Laboratory wavelengths');
         shifter.appendChild(amount);
         slider.addEventListener('input', function () { setShift(asRedshift ? slider.value * slider.value : slider.value / C); });
-        box.insertBefore(shifter, svg);
+        setMode(false);
+        return {
+          shifter: shifter,
+          // Those to draw, in order. The function gives the place of a wavelength, or null if it is out of sight
+          marks: function (place) {
+            var found = [], last = -100;
+            names.forEach(function (name) {
+              if (shown[name]) LINES[name].forEach(function (line) {
+                var x = place((vacuum ? toVacuum(line[1]) : line[1]) * UNITS[unit] * (name === 'Sky' ? 1 : 1 + shift));
+                if (x !== null) found.push({x: x, name: line[0], sky: name === 'Sky'});
+              });
+            });
+            found.sort(function (a, b) { return a.x - b.x; });
+            // Labels that would overlap wait for a closer look
+            found.forEach(function (line) { line.labelled = line.x - last >= 12; if (line.labelled) last = line.x; });
+            return found;
+          }
+        };
+      }
+
+      function setup(box) {
+        var data = JSON.parse(box.querySelector('script').textContent), svg = box.querySelector('svg');
+        if (!data || !svg) return;
+        var fx = data.frame[0], fy = data.frame[1], fw = data.frame[2], fh = data.frame[3];
+        var picture = svg.querySelector('.drawing').innerHTML, drawing = svg.querySelector('.drawing'), overlay = svg.querySelector('.overlay');
+        var view = data.range.slice(), start = null, lines = null;
+
+        var bar = document.createElement('div');
+        bar.className = 'bar';
+        function button(text, action, title) {
+          var b = document.createElement('button');
+          b.textContent = text;
+          if (title) b.title = title;
+          b.addEventListener('click', function () { action(b); });
+          bar.appendChild(b);
+          return b;
+        }
+        button('Grid', function (b) { b.classList.toggle('on'); svg.classList.toggle('nogrid'); }).classList.add('on');
+        if (data.unit && UNITS[data.unit]) {
+          lines = lineControls(bar, data.unit, data.vacuum, function () { return (view[1] - view[0]) / fw / ((view[0] + view[1]) / 2); }, function () { mark(); });
+        }
+        var reset = button('Reset zoom', function () { zoom(data.range.slice()); });
+        reset.hidden = true;
+        var readout = document.createElement('span');
+        readout.className = 'readout';
+        readout.textContent = 'drag to zoom';
+        bar.appendChild(readout);
+        box.insertBefore(bar, svg);
+        if (lines) box.insertBefore(lines.shifter, svg);
 
         function px(x) { return fx + (x - view[0]) / (view[1] - view[0]) * fw; }
         function py(y) {
@@ -197,22 +238,12 @@ extension PreviewPage {
         }
 
         function mark() {
-          var all = [];
-          Object.keys(LINES).forEach(function (name) {
-            if (shown[name]) LINES[name].forEach(function (line) {
-              var x = (data.vacuum ? toVacuum(line[1]) : line[1]) * UNITS[data.unit] * (name === 'Sky' ? 1 : 1 + shift);
-              if (inside(x)) all.push({x: px(x), name: line[0], sky: name === 'Sky'});
-            });
-          });
-          all.sort(function (a, b) { return a.x - b.x; });
-          var last = -100, lastName = '', out = '';
-          all.forEach(function (line) {
+          if (!lines) return;
+          var out = '';
+          lines.marks(function (x) { return inside(x) ? px(x) : null; }).forEach(function (line) {
             var p = line.x.toFixed(1), c = line.sky ? ' sky' : '';
             out += '<line class="marker' + c + '" x1="' + p + '" x2="' + p + '" y1="' + fy + '" y2="' + (fy + fh) + '"/>';
-            // Labels that would overlap wait for a closer look
-            if (line.x - last < 12) return;
-            out += '<text class="marker' + c + '" transform="translate(' + (line.x - 3).toFixed(1) + ' ' + (fy + 4) + ') rotate(-90)" text-anchor="end">' + line.name + '</text>';
-            last = line.x;
+            if (line.labelled) out += '<text class="marker' + c + '" transform="translate(' + (line.x - 3).toFixed(1) + ' ' + (fy + 4) + ') rotate(-90)" text-anchor="end">' + line.name + '</text>';
           });
           overlay.querySelector('.markers').innerHTML = out;
         }
@@ -246,8 +277,6 @@ extension PreviewPage {
           var digits = Math.max(0, Math.min(8, 3 - Math.floor(Math.log10(view[1] - view[0]))));
           readout.textContent = x.toFixed(Math.max(digits, 1)) + (data.unit ? ' ' + data.unit : '') + '   ' + (y !== 0 && (Math.abs(y) < 0.01 || Math.abs(y) >= 1e5) ? y.toExponential(4) : String(+y.toPrecision(7)));
         }
-
-        setMode(false);
 
         svg.addEventListener('mousedown', function (event) {
           var p = position(event);

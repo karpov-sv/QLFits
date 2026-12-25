@@ -132,11 +132,12 @@ public struct PreviewPage {
                   let png = pngData(image) else { return ("", ["Cannot draw the image"]) }
             let source = attach(png, "hdu\(hdu.index).png")
             var notes: [String] = []
-            var horizontal: SpectralAxis?
+            var horizontal: SpectralAxis?, axis: SpectralAxis.Parameters?
             var isInteger = false
             if case .image(let axes, let bitpix) = hdu.content {
                 isInteger = bitpix > 0 && (hdu.header.double("BSCALE") ?? 1) == 1
                 let spectral = SpectralAxis.ofImage(hdu, primary: file.hdus.first)
+                axis = spectral.map { $0.axis.parameters(isVertical: !$0.isHorizontal) }
                 if let (axis, isHorizontal) = spectral, isHorizontal {
                     horizontal = axis
                     if axis.label.isGuess { notes.append("no wavelength unit given, assumed from the values") }
@@ -155,7 +156,7 @@ public struct PreviewPage {
             if let axis = horizontal, case .image(let axes, _) = hdu.content { tag += Graph.axisSVG(axis, columns: axes[0]) }
             if isInteractive, plane.width >= 8, plane.height >= 8,
                let (planes, titles) = Optional(planeCount > 1 ? selectPlanes(file, hdu, around: plane, size: max(size, 16), budget: pixelBudget) : ([plane], [""])),
-               let data = ImageData(planes, titles: titles, current: planes.firstIndex { $0.planeIndex == plane.planeIndex } ?? 0, isInteger: isInteger, header: hdu.header, axis: horizontal, options: options) {
+               let data = ImageData(planes, titles: titles, current: planes.firstIndex { $0.planeIndex == plane.planeIndex } ?? 0, isInteger: isInteger, header: hdu.header, axis: axis, options: options) {
                 tag += data.html
                 pixelBudget -= plane.pixels.count * planes.count
             }
@@ -256,6 +257,9 @@ public struct PreviewPage {
     svg.over line, svg.over path { stroke: #ffb000; stroke-width: .8; opacity: .75; fill: none; } svg.over .sky path { stroke: #2fd6e8; }
     svg.over text { fill: #ffd060; font-size: 11px; paint-order: stroke; stroke: rgba(0,0,0,.75); stroke-width: 2.5px; } svg.over .sky text { fill: #8ff0fa; }
     svg.over .compass path { stroke-width: 1.5; opacity: 1; stroke-linecap: round; } svg.over .compass path.halo { stroke: #000; stroke-width: 3; opacity: .4; }
+    svg.over .lines path { stroke: #ff7366; stroke-width: 1; stroke-dasharray: 4 3; opacity: 1; } svg.over .lines path.dim { stroke: #aaa; }
+    svg.over .lines path.halo { stroke: #000; stroke-width: 2.5; stroke-dasharray: none; opacity: .3; }
+    svg.over .lines text { fill: #ff7366; font-size: 10px; } svg.over .lines text.dim { fill: #ccc; }
     svg.over .compass text { fill: #8ff0fa; font-size: 12px; text-anchor: middle; }
     svg.over rect { fill: rgba(255,255,255,.15); stroke: #ffb000; }
     svg.histogram { width: 240px; height: 36px; flex: none; background: var(--card); border: 1px solid var(--line); border-radius: 3px; cursor: ew-resize; -webkit-user-select: none; user-select: none; }

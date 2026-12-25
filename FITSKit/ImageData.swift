@@ -26,7 +26,7 @@ struct ImageData: Encodable {
         case width, height, binning, coding, cuts, planes, current, interval, stretch, inverted, sky, axis
     }
 
-    init?(_ planes: [FITSPlane], titles: [String] = [""], current: Int = 0, isInteger: Bool, header: FITSHeader, axis: SpectralAxis?, options: RenderOptions) {
+    init?(_ planes: [FITSPlane], titles: [String] = [""], current: Int = 0, isInteger: Bool, header: FITSHeader, axis: SpectralAxis.Parameters?, options: RenderOptions) {
         guard let plane = planes.first else { return nil }
         let values = planes.count == 1 ? plane.pixels : planes.flatMap(\.pixels)
         let finite = values.lazy.filter(\.isFinite)
@@ -46,7 +46,7 @@ struct ImageData: Encodable {
             })
         }
         sky = SkyCoordinates(header)
-        self.axis = axis?.parameters
+        self.axis = axis
 
         let last = 65534.0
         var codes: [UInt16]

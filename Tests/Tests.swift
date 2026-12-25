@@ -154,6 +154,11 @@ final class Tests: XCTestCase {
         // An axis of its own comes first
         XCTAssertEqual(found[5]?.axis.value(pixel: 1) ?? 0, pow(10, 3.5), accuracy: 1e-6)
         XCTAssertEqual(page(url).components(separatedBy: "class=\"axis\"").count - 1, 3)
+        // For the spectral lines
+        let parameters = found.map { $0.map { $0.axis.parameters(isVertical: !$0.isHorizontal) } }
+        XCTAssertEqual(parameters.map { $0?.unit }, ["Å", "Å", nil, "µm", nil, "Å"])
+        XCTAssertEqual(parameters.map { $0?.vertical }, [false, false, nil, true, nil, false])
+        XCTAssertEqual(parameters.map { $0?.vacuum }, [true, true, nil, false, nil, true])
     }
 
     func testAxisInversion() throws {
