@@ -40,6 +40,7 @@ struct SettingsView: View {
                     Text("Linear").tag(DisplayStretch.linear)
                     Text("Square root").tag(DisplayStretch.sqrt)
                     Text("Asinh").tag(DisplayStretch.asinh)
+                    Text("Log").tag(DisplayStretch.log)
                 }
                 Toggle("Dark objects on white", isOn: $inverted)
             }

@@ -8,7 +8,7 @@ public enum DisplayInterval: String, CaseIterable {
 }
 
 public enum DisplayStretch: String, CaseIterable {
-    case linear, sqrt, asinh
+    case linear, sqrt, asinh, log
 }
 
 extension FITSPlane {
@@ -92,14 +92,15 @@ extension FITSPlane {
     public func cgImage(interval: DisplayInterval, stretch: DisplayStretch, inverted: Bool = false) -> CGImage? {
         let (low, high) = limits(interval)
         let scale = 1 / (high - low)
-        // Stretches go through a table, being slow to compute for every pixel
-        let table = (0...4095).map { i -> UInt8 in
-            let v = Double(i) / 4095
+        // Stretches go through a table, being slow to compute for every pixel. The logarithm is steep at the start, and needs a fine one
+        let table = (0...65535).map { i -> UInt8 in
+            let v = Double(i) / 65535
             let s: Double
             switch stretch {
             case .linear: s = v
             case .sqrt: s = v.squareRoot()
             case .asinh: s = Foundation.asinh(v * 10) / Foundation.asinh(10)
+            case .log: s = Foundation.log(1 + 1000 * v) / Foundation.log(1001)
             }
             return UInt8(((inverted ? 1 - s : s) * 255).rounded())
         }
@@ -111,7 +112,7 @@ extension FITSPlane {
             for x in 0..<width {
                 let value = pixels[from + x]
                 if value.isFinite {
-                    bytes[to + x] = table[Int(min(max((value - low) * scale, 0), 1) * 4095)]
+                    bytes[to + x] = table[Int(min(max((value - low) * scale, 0), 1) * 65535)]
                 }
             }
         }

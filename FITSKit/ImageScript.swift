@@ -1,7 +1,32 @@
 extension PreviewPage {
-    /// Cuts, stretch, zoom, readout and grids for the images. Goes inside the function of `script`.
+    /// Cuts, stretch, colours, zoom, readout and grids for the images. Goes inside the function of `script`.
     static let imageScript = #"""
       var RAD = Math.PI / 180;
+
+      // Colours to interpolate between, from the lowest values to the highest. Most are those of matplotlib
+      var COLOURS = {
+        Grey: '000000 ffffff',
+        Heat: '000000 ff0000 ffff00 ffffff',
+        Viridis: '440154 472d7b 3b528b 2c728e 21918c 28ae80 5ec962 addc30 fde725',
+        Inferno: '000004 210c4a 57106e 8a226a bc3754 e45a31 f98e09 f9cb35 fcffa4',
+        Magma: '000004 100b2d 2c115f 51127c 721f81 932b80 b73779 d8456c f1605d fc8961 feb078 fed799 fcfdbf',
+        Plasma: '0d0887 4c02a1 7e03a8 aa2395 cc4778 e66c5c f89540 fdc527 f0f921',
+        Cividis: '00224e 002e6a 1a386f 32436d 434e6c 535a6d 61656f 6f7073 7d7c78 8c8878 9b9476 aba072 bcae6c cdbb63 dec958 f0d846 fee838',
+        Cool: '00ffff ff00ff',
+        Blues: 'f7fbff deebf7 c6dbef 9dcae1 6aaed6 4191c6 2070b4 08509b 08306b',
+        Coolwarm: '3b4cc0 4e68d8 6282ea 779af7 8db0fe a3c2fe b9d0f9 ccd9ed dddcdc ecd3c5 f5c4ac f7b093 f4987a eb7d62 dd5f4b ca3b37 b40426'
+      };
+
+      // The colour for each of 256 levels, with its bytes as the canvas has them
+      function palette(name) {
+        var stops = COLOURS[name].split(' ').map(function (s) { return parseInt(s, 16); }), out = new Uint32Array(256);
+        for (var i = 0; i < 256; i++) {
+          var at = i / 255 * (stops.length - 1), k = Math.min(Math.floor(at), stops.length - 2), t = at - k;
+          var c = [16, 8, 0].map(function (shift) { var a = stops[k] >> shift & 255, b = stops[k + 1] >> shift & 255; return Math.round(a + (b - a) * t); });
+          out[i] = 0xff000000 | c[2] << 16 | c[1] << 8 | c[0];
+        }
+        return out;
+      }
 
       // Longitude and latitude in degrees for pixels of the file, counted from 1
       function skyAt(sky, px, py) {
@@ -59,7 +84,7 @@ extension PreviewPage {
         var W = data.width, H = data.height, bin = data.binning;
         var codes = null, values = null, source = null, histogram = null, canvas = null;
         var full = [0, 0, W, H], view = full.slice(), plane = data.current, preset = data.interval, cuts = data.cuts[plane][preset].slice(), stretch = data.stretch, inverted = data.inverted;
-        var pixelGrid = false, skyGrid = false, start = null;
+        var pixelGrid = false, skyGrid = false, compass = false, colours = 'Grey', start = null;
 
         // The pixels are only unpacked when needed, as a file may have many images that nobody touches
         function load() {
@@ -98,11 +123,31 @@ extension PreviewPage {
         label('');
         var invert = button('Invert', function (b) { inverted = !inverted; b.classList.toggle('on', inverted); paint(); });
         invert.classList.toggle('on', inverted);
+        var maps = document.createElement('div');
+        maps.className = 'bar';
+        maps.hidden = true;
+        button('Colours', function (b) { maps.hidden = !b.classList.toggle('on'); });
+        function selectColours(name) {
+          colours = name;
+          maps.querySelectorAll('button').forEach(function (b) { b.classList.toggle('on', b.value === name); });
+        }
+        Object.keys(COLOURS).forEach(function (name) {
+          var b = document.createElement('button'), swatch = document.createElement('span');
+          swatch.className = 'swatch';
+          swatch.style.background = 'linear-gradient(to right, #' + COLOURS[name].split(' ').join(', #') + ')';
+          b.value = name;
+          b.appendChild(swatch);
+          b.appendChild(document.createTextNode(name));
+          b.addEventListener('click', function () { selectColours(name); paint(); });
+          maps.appendChild(b);
+        });
+        selectColours(colours);
         button('Pixel grid', function (b) { pixelGrid = b.classList.toggle('on'); decorate(); });
         if (data.sky) button('Sky grid', function (b) { skyGrid = b.classList.toggle('on'); decorate(); });
+        if (data.sky) button('N/E', function (b) { compass = b.classList.toggle('on'); decorate(); }).title = 'Arrows to the north and the east';
         var reset = button('Reset', function () {
           preset = data.interval; cuts = data.cuts[plane][preset].slice(); stretch = data.stretch; inverted = data.inverted; view = full.slice();
-          selectCuts(data.interval); selectStretch(stretch); invert.classList.toggle('on', inverted);
+          selectCuts(data.interval); selectStretch(stretch); selectColours('Grey'); invert.classList.toggle('on', inverted);
           paint(); decorate();
         });
         reset.hidden = true;
@@ -116,6 +161,7 @@ extension PreviewPage {
         readout.textContent = 'drag over the image to zoom, or the bars on the left to change the cuts';
         tools.appendChild(readout);
         box.insertBefore(bar, frame);
+        box.insertBefore(maps, frame);
         box.insertBefore(tools, frame);
         if (data.planes.length > 1) {
           var planes = document.createElement('div'), slider = document.createElement('input'), title = document.createElement('span');
@@ -151,7 +197,8 @@ extension PreviewPage {
         overlay.setAttribute('class', 'over');
         frame.appendChild(overlay);
 
-        function grey(v) {
+        // From 0 to 255
+        function level(v) {
           var t = (v - cuts[0]) / (cuts[1] - cuts[0]);
           t = t > 0 ? (t < 1 ? t : 1) : 0;
           if (stretch === 'sqrt') t = Math.sqrt(t);
@@ -165,8 +212,8 @@ extension PreviewPage {
           load();
           if (!source) { source = document.createElement('canvas'); source.width = W; source.height = H; }
           var context = source.getContext('2d'), picture = context.createImageData(W, H), out = new Uint32Array(picture.data.buffer);
-          var table = new Uint32Array(65536);
-          for (var i = 0; i < 65535; i++) table[i] = 0xff000000 | grey(values[i]) * 0x010101;
+          var table = new Uint32Array(65536), shades = palette(colours);
+          for (var i = 0; i < 65535; i++) table[i] = shades[level(values[i])];
           table[65535] = inverted ? 0xffffffff : 0xff000000;
           for (var y = 0; y < H; y++) {
             var from = (plane * H + y) * W, to = (H - 1 - y) * W;
@@ -190,7 +237,7 @@ extension PreviewPage {
           context.imageSmoothingEnabled = canvas.width < view[2] * 1.5;
           context.imageSmoothingQuality = 'high';
           context.drawImage(source, view[0], view[1], view[2], view[3], 0, 0, canvas.width, canvas.height);
-          reset.hidden = isFull() && stretch === data.stretch && inverted === data.inverted && cuts.join() === data.cuts[plane][data.interval].join();
+          reset.hidden = isFull() && stretch === data.stretch && inverted === data.inverted && colours === 'Grey' && cuts.join() === data.cuts[plane][data.interval].join();
         }
         function isFull() { return view.join() === full.join(); }
 
@@ -369,12 +416,35 @@ extension PreviewPage {
             });
           }
           if (skyGrid) out += drawSky(w, h);
+          if (compass) out += drawCompass(w, h);
           if (start && start.end && !start.pan) {
             var r = selected(start);
             out += '<rect x="' + r[0] * w + '" y="' + r[1] * h + '" width="' + r[2] * w + '" height="' + r[3] * h + '"/>';
           }
           overlay.innerHTML = out;
           redrawAxis();
+        }
+
+        // Arrows to the north and the east in the corner, for the middle of what is in sight
+        function drawCompass(w, h) {
+          if (w < 90 || h < 90) return '';
+          var at = [[0, 0], [1, 0], [0, 1]].map(function (d) { var p = pixelAt(0.5 + d[0] / w, 0.5 + d[1] / h); return skyAt(data.sky, p[0], p[1]); });
+          if (!at[0] || !at[1] || !at[2]) return '';
+          // How far to the east and to the north one goes by a step to the right, and by one down
+          var steps = at.slice(1).map(function (s) { return [(((s[0] - at[0][0] + 540) % 360) - 180) * Math.cos(at[0][1] * RAD), s[1] - at[0][1]]; });
+          var a = steps[0][0], b = steps[1][0], c = steps[0][1], d = steps[1][1], det = a * d - b * c;
+          var tips = [[-b / det, a / det], [d / det, -c / det]].map(function (v) { var r = Math.hypot(v[0], v[1]); return [v[0] / r, v[1] / r]; });
+          if (!tips.every(function (v) { return isFinite(v[0]) && isFinite(v[1]); })) return '';
+          var length = 36, reach = length + 16;
+          var x = 12 - Math.min(0, tips[0][0] * reach, tips[1][0] * reach), y = 12 - Math.min(0, tips[0][1] * reach, tips[1][1] * reach);
+          var path = '', letters = '';
+          tips.forEach(function (v, i) {
+            var ex = x + v[0] * length, ey = y + v[1] * length, angle = Math.atan2(v[1], v[0]);
+            path += 'M' + x.toFixed(1) + ' ' + y.toFixed(1) + 'L' + ex.toFixed(1) + ' ' + ey.toFixed(1);
+            [-0.4, 0.4].forEach(function (side) { path += 'M' + ex.toFixed(1) + ' ' + ey.toFixed(1) + 'L' + (ex - 8 * Math.cos(angle + side)).toFixed(1) + ' ' + (ey - 8 * Math.sin(angle + side)).toFixed(1); });
+            letters += '<text x="' + (x + v[0] * (length + 9)).toFixed(1) + '" y="' + (y + v[1] * (length + 9) + 4).toFixed(1) + '">' + 'NE'[i] + '</text>';
+          });
+          return '<g class="sky compass"><path class="halo" d="' + path + '"/><path d="' + path + '"/>' + letters + '</g>';
         }
 
         // Lines of equal coordinates, found by crossing the cells of a mesh
@@ -425,7 +495,7 @@ extension PreviewPage {
           return '<g class="sky">' + out + '</g>';
         }
 
-        window.addEventListener('resize', function () { if (canvas) show(); if (pixelGrid || skyGrid) decorate(); });
+        window.addEventListener('resize', function () { if (canvas) show(); if (pixelGrid || skyGrid || compass) decorate(); });
         // The histogram appears with the pointer, for pages of many images to open quickly
         box.addEventListener('mouseenter', function () { if (!histogram) drawHistogram(); });
       }

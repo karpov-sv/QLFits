@@ -241,6 +241,24 @@ final class Tests: XCTestCase {
         XCTAssertEqual(pixels[5], 5)
     }
 
+    func testStretches() throws {
+        let plane = FITSPlane(width: 1001, height: 1, pixels: (0...1000).map(Float.init), binning: 1, planeIndex: 0, planeCount: 1, isIncomplete: false)
+        func levels(_ stretch: DisplayStretch) throws -> [UInt8] {
+            let image = try XCTUnwrap(plane.cgImage(interval: .minmax, stretch: stretch))
+            return try [UInt8](XCTUnwrap(image.dataProvider?.data) as Data)
+        }
+        for stretch in DisplayStretch.allCases {
+            let all = try levels(stretch)
+            XCTAssertEqual([all[0], all[1000]], [0, 255])
+            XCTAssertEqual(all, all.sorted())
+        }
+        XCTAssertEqual(Double(try levels(.linear)[500]), 127.5, accuracy: 1)
+        // As in the script of the page
+        for value in [1, 10, 100] {
+            XCTAssertEqual(Double(try levels(.log)[value]), 255 * log(1 + Double(value)) / log(1001), accuracy: 1)
+        }
+    }
+
     func testSkyCoordinates() throws {
         func sky(_ cards: [String]) throws -> SkyCoordinates? {
             let url = try write(UUID().uuidString) { self.image($0, [4, 4], (0..<16).map(Double.init), ["CRVAL1  = 10.0", "CRVAL2  = 20.0", "CRPIX1  = 1.0", "CRPIX2  = 2.0"] + cards, &$1) }

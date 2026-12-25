@@ -255,6 +255,8 @@ public struct PreviewPage {
     .image .bar + .bar { padding-bottom: 6px; } .image .bar + .frame, .image .frame { cursor: crosshair; -webkit-user-select: none; user-select: none; }
     svg.over line, svg.over path { stroke: #ffb000; stroke-width: .8; opacity: .75; fill: none; } svg.over .sky path { stroke: #2fd6e8; }
     svg.over text { fill: #ffd060; font-size: 11px; paint-order: stroke; stroke: rgba(0,0,0,.75); stroke-width: 2.5px; } svg.over .sky text { fill: #8ff0fa; }
+    svg.over .compass path { stroke-width: 1.5; opacity: 1; stroke-linecap: round; } svg.over .compass path.halo { stroke: #000; stroke-width: 3; opacity: .4; }
+    svg.over .compass text { fill: #8ff0fa; font-size: 12px; text-anchor: middle; }
     svg.over rect { fill: rgba(255,255,255,.15); stroke: #ffb000; }
     svg.histogram { width: 240px; height: 36px; flex: none; background: var(--card); border: 1px solid var(--line); border-radius: 3px; cursor: ew-resize; -webkit-user-select: none; user-select: none; }
     .histogram g { fill: var(--dim); } .histogram line { stroke: var(--plot1); stroke-width: 2; } .histogram .range { fill: var(--band); }
@@ -272,6 +274,7 @@ public struct PreviewPage {
     .bar { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; padding: 6px 10px 0; font-size: 11px; color: var(--dim); }
     .bar button { font: inherit; color: var(--fg); background: var(--card); border: 1px solid var(--line); border-radius: 5px; padding: 1px 7px; }
     .bar button.on { background: var(--plot0); border-color: var(--plot0); color: var(--bg); }
+    .swatch { display: inline-block; width: 28px; height: 7px; margin-right: 4px; border-radius: 2px; } .bar button .swatch { margin-left: 0; }
     .bar[hidden] { display: none; } .bar input[type=range] { width: 260px; margin: 0; } .bar .amount { min-width: 8em; }
     .bar button[hidden] { display: none; } .bar span { margin-left: 6px; }
     .bar .readout { margin-left: auto; font: 11px ui-monospace, Menlo, monospace; white-space: pre; }
