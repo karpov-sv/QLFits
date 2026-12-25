@@ -56,7 +56,7 @@ struct SpectralAxis {
         case _ where type.hasPrefix("VELO") || type.hasPrefix("VRAD") || type.hasPrefix("VOPT"): quantity = "Velocity"
         default: quantity = "Wavelength"
         }
-        isVacuum = type.contains("LOG-LINEAR")
+        isVacuum = type.contains("LOG-LINEAR") || FITSFile.isVacuum(header)
         isExplicit = quantity != "Wavelength"
             || type.contains("LOG-LINEAR")
             || ["WAV", "LAMBDA", "ANGSTROM"].contains(where: type.contains)
@@ -66,6 +66,21 @@ struct SpectralAxis {
         isSpectral = isExplicit || isLog10
             // A bare linear axis starting where optical spectra do
             || ((type.isEmpty || type == "LINEAR") && crval > 900 && crval < 60_000 && abs(delta) < 100)
+    }
+
+    /// Of a two-dimensional spectrum, which is shown as an image, and whether it goes along its rows. Nil for other images.
+    /// - Parameter primary: The first HDU of the file, whose axis is also that of the errors or the mask next to it.
+    static func ofImage(_ hdu: FITSHDU, primary: FITSHDU?) -> (axis: SpectralAxis, isHorizontal: Bool)? {
+        guard case .image(let axes, _) = hdu.content, axes.count >= 2 else { return nil }
+        var header = hdu.header
+        if ["CTYPE1", "CRVAL1", "CTYPE2", "CRVAL2", "COEFF0"].allSatisfy({ header.string($0) == nil }),
+           let primary = primary, case .image(let others, _) = primary.content,
+           !primary.hasData || others.prefix(2) == axes.prefix(2) { header = primary.header }
+        // Only as the header says, for a bare number not to make a spectrum of any image
+        for number in 1...2 where axes[number - 1] >= 100 {
+            if let axis = SpectralAxis(header, axis: number), axis.isExplicit { return (axis, number == 1) }
+        }
+        return nil
     }
 
     /// The same for the script of the page.

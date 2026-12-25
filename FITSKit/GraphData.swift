@@ -57,14 +57,21 @@ struct GraphData: Encodable {
         }
     }
 
-    /// The lowest and the highest of every `2 * step` points, so that narrow lines survive.
+    /// The lowest and the highest of every `2 * step` points, so that narrow lines survive, and undefined ones where there are gaps.
     static func reduced(_ y: [Double], step: Int) -> [Int] {
         guard step > 1 else { return Array(y.indices) }
-        return stride(from: 0, to: y.count, by: 2 * step).flatMap { start -> [Int] in
+        var result: [Int] = []
+        for start in stride(from: 0, to: y.count, by: 2 * step) {
             let block = start..<min(start + 2 * step, y.count)
-            let low = block.min { y[$0] < y[$1] }!, high = block.max { y[$0] < y[$1] }!
-            return low == high ? [low] : [min(low, high), max(low, high)]
+            let known = block.filter { y[$0].isFinite }, isGap = { (i: Int) in !y[i].isFinite }
+            let kept = [known.min { y[$0] < y[$1] }, known.max { y[$0] < y[$1] }, block.first(where: isGap), block.last(where: isGap)]
+            for i in Set(kept.compactMap { $0 }).sorted() {
+                // One is enough for a gap
+                if isGap(i), let last = result.last, isGap(last) { continue }
+                result.append(i)
+            }
         }
+        return result
     }
 
     /// Safe inside a script element, as the encoder escapes slashes.

@@ -135,6 +135,27 @@ final class Tests: XCTestCase {
         XCTAssertFalse(page(bare).contains("class=\"axis\""))
     }
 
+    func testTwoDimensionalSpectra() throws {
+        let pixels = (0..<12_000).map(Double.init)
+        let url = try write {
+            self.image($0, [120, 100], pixels, ["CTYPE1  = 'wave'", "CRVAL1  = 3317.0", "CDELT1  = 1.2", "CRPIX1  = 1.0", "AIRORVAC= 'vac'"], &$1)
+            self.image($0, [120, 100], pixels, ["EXTNAME = 'ERR'"], &$1)
+            self.image($0, [100, 120], pixels, ["EXTNAME = 'OTHER'"], &$1)
+            self.image($0, [100, 120], pixels, ["CTYPE2  = 'WAVE'", "CRVAL2  = 1.5", "CDELT2  = -0.001", "CUNIT2  = 'um'"], &$1)
+            self.image($0, [120, 100], pixels, ["CRVAL1  = 4000.0", "CDELT1  = 1.0"], &$1)
+            self.image($0, [120, 100], pixels, ["COEFF0  = 3.5", "COEFF1  = 0.0001"], &$1)
+        }
+        let file = try FITSFile(url: url), found = file.hdus.map { SpectralAxis.ofImage($0, primary: file.hdus[0]) }
+        XCTAssertEqual(found.map { $0?.isHorizontal }, [true, true, nil, false, nil, true])
+        // The errors have the size of the spectrum
+        XCTAssertEqual(found[1]?.axis.value(pixel: 11) ?? 0, 3329, accuracy: 1e-9)
+        XCTAssertEqual(found[1]?.axis.isVacuum, true)
+        XCTAssertEqual(found[3]?.axis.isVacuum, false)
+        // An axis of its own comes first
+        XCTAssertEqual(found[5]?.axis.value(pixel: 1) ?? 0, pow(10, 3.5), accuracy: 1e-6)
+        XCTAssertEqual(page(url).components(separatedBy: "class=\"axis\"").count - 1, 3)
+    }
+
     func testAxisInversion() throws {
         for cards in [["CTYPE1  = 'WAVE'", "CRVAL1  = 4000.0"], ["CTYPE1  = 'WAVE-LOG'", "CRVAL1  = 4000.0"], ["DC-FLAG = 1", "CRVAL1  = 3.6", "CDELT1  = 0.001"]] {
             let url = try write(UUID().uuidString) { self.image($0, [100], self.flux, ["CRPIX1  = 5.0"] + (cards.count < 3 ? ["CDELT1  = 2.0"] : []) + cards, &$1) }
@@ -229,6 +250,10 @@ final class Tests: XCTestCase {
         XCTAssertEqual(try sky(tan + scale)?.matrix, [-2, 0, 0, 2])
         XCTAssertEqual(try sky(tan + scale + ["PC001001= 0.0", "PC001002= 1.0", "PC002001= 1.0", "PC002002= 0.0"])?.matrix, [0, -2, 2, 0])
         XCTAssertEqual(try sky(tan + ["CD1_2   = 3.0", "CD2_1   = 4.0"])?.matrix, [0, 3, 4, 0])
+        // Both, as after a new solution: as astropy has it
+        XCTAssertEqual(try sky(tan + scale + ["CD1_1   = 3.0", "CD2_2   = 4.0", "PC1_1   = 0.0", "PC1_2   = 1.0", "PC2_1   = 1.0", "PC2_2   = 0.0"])?.matrix, [0, -2, 2, 0])
+        XCTAssertEqual(try sky(tan + ["CD1_1   = 3.0", "CD2_2   = 4.0", "PC1_1   = -5.0", "PC2_2   = 6.0"])?.matrix, [-5, 0, 0, 6])
+        XCTAssertEqual(try sky(tan + scale + ["CD1_1   = 3.0", "CD2_2   = 4.0"])?.matrix, [3, 0, 0, 4])
         // Latitude first
         let swapped = try XCTUnwrap(sky(["CTYPE1  = 'DEC--TAN'", "CTYPE2  = 'RA---TAN'"] + scale))
         XCTAssertEqual(swapped.center, [20, 10])
@@ -343,9 +368,45 @@ final class Tests: XCTestCase {
         y[3000] = 1e4
         let graph = Graph(Plot(kind: "", series: [.init(x: (0..<4000).map(Double.init), y: y)], xLabel: "", yLabel: ""), size: CGSize(width: 800, height: 400))
         XCTAssertTrue(graph.isClipped)
-        let top = graph.lines[0].filter { $0.x > graph.frame.midX - 5 && $0.x < graph.frame.midX + 5 }.map(\.y).min()!
+        let top = graph.lines[0].joined().filter { $0.x > graph.frame.midX - 5 && $0.x < graph.frame.midX + 5 }.map(\.y).min()!
         XCTAssertGreaterThan(top, graph.frame.minY)
         XCTAssertLessThan(top, graph.frame.minY + graph.frame.height / 3)
+    }
+
+    func testGapsAndPadding() throws {
+        // Undefined points stay to break the line, zeros at the ends do not
+        var values = [0, 0, 0] + flux + [0, 0]
+        values[50] = .nan
+        values[52] = .nan
+        let plot = try XCTUnwrap(self.plot(write { self.image($0, [105], values, [], &$1) }))
+        XCTAssertEqual(plot.series[0].x.count, 100)
+        XCTAssertEqual(plot.series[0].x.first, 4)
+        XCTAssertEqual(plot.series[0].y.indices.filter { plot.series[0].y[$0].isNaN }, [47, 49])
+        let graph = Graph(plot, size: CGSize(width: 800, height: 400))
+        // The point in between is a dot
+        XCTAssertEqual(graph.lines[0].map(\.count), [47, 2, 50])
+        XCTAssertFalse(graph.svg().contains("nan"))
+        XCTAssertTrue(GraphData(graph).json.contains("null"))
+
+        // Light curves have no line to break
+        let time = (0..<100).map(Double.init)
+        let curve = try write("b.fits") { self.table($0, [("TIME", "D", "d", time), ("FLUX", "E", "", [.nan] + self.flux.dropFirst())], rows: 100, &$1) }
+        XCTAssertEqual(try self.plot(curve, hdu: 1)?.series[0].x.count, 99)
+    }
+
+    func testGapsInReducedData() {
+        var y = [Double](repeating: 1, count: 40)
+        for i in 6..<23 { y[i] = .nan }
+        y[2] = 5
+        let kept = GraphData.reduced(y, step: 5)
+        XCTAssertTrue(kept.contains(2))
+        XCTAssertEqual(kept, kept.sorted())
+        XCTAssertEqual(kept.filter { y[$0].isNaN }, [6])
+        XCTAssertTrue(kept.contains { $0 > 22 })
+        // Undefined points inside a pixel are not seen
+        y = (0..<10_000).map { $0 % 3 == 0 ? .nan : 1 + Double($0 % 7) }
+        let graph = Graph(Plot(kind: "", series: [.init(x: y.indices.map(Double.init), y: y)], xLabel: "", yLabel: ""), size: CGSize(width: 800, height: 400))
+        XCTAssertLessThan(graph.lines[0].count, 717)
     }
 
     func testDataForZoom() throws {

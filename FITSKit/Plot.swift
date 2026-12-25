@@ -6,6 +6,7 @@ public struct Plot {
 
     public struct Series {
         public var x: [Double]
+        /// Not a number where undefined, to break the line there.
         public var y: [Double]
         public var error: [Double]?
         /// Points the file marks as bad: shown dimmed, and not taken into account for the range.
@@ -110,18 +111,21 @@ extension FITSFile {
         }
         guard var plot = plot else { return nil }
 
-        plot.series = plot.series.map(Self.cleaned).filter { $0.x.count > 1 || $0.isFlagged && !$0.x.isEmpty }
+        plot.series = plot.series.map { Self.cleaned($0, keepsGaps: plot.style != .points) }.filter { series in
+            let count = series.y.lazy.filter(\.isFinite).prefix(2).count
+            return count > 1 || series.isFlagged && count > 0
+        }
         return plot.series.isEmpty ? nil : plot
     }
 
-    /// Drops undefined points, and the zeros padding the ends of a spectrum.
-    private static func cleaned(_ series: Plot.Series) -> Plot.Series {
+    /// Drops points with no place on the axis, and the zeros padding the ends of a spectrum. Undefined values only stay if they are to break a line.
+    private static func cleaned(_ series: Plot.Series, keepsGaps: Bool) -> Plot.Series {
         var range = series.y.startIndex..<min(series.x.count, series.y.count)
         if let first = series.y.firstIndex(where: { $0 != 0 && $0.isFinite }),
            let last = series.y.lastIndex(where: { $0 != 0 && $0.isFinite }), first < last {
             range = first..<min(last + 1, range.upperBound)
         }
-        let good = range.filter { series.x[$0].isFinite && series.y[$0].isFinite }
+        let good = range.filter { series.x[$0].isFinite && (keepsGaps || series.y[$0].isFinite) }
         var result = Plot.Series(x: good.map { series.x[$0] }, y: good.map { series.y[$0] },
                                  error: series.error.map { error in good.map { error[$0] } })
         result.isFlagged = series.isFlagged
@@ -261,7 +265,7 @@ extension FITSFile {
         return plot
     }
 
-    private static func isVacuum(_ header: FITSHeader) -> Bool {
+    static func isVacuum(_ header: FITSHeader) -> Bool {
         header.double("VACUUM") == 1 || header.string("VACUUM") == "T"
             || (header.string("AIRORVAC") ?? "").lowercased().hasPrefix("vac")
     }

@@ -25,7 +25,7 @@ Building registers the built app with LaunchServices, so QuickLook may use the c
 
 ## Architecture
 
-- `Vendor/cfitsio`: unmodified CFITSIO sources, built as a static library. Swift sees only the short function names (`ffgpxvll`, not `fits_read_pixll`), the long ones being macros. Always pass a real `anynul` pointer: CFITSIO crashes on NaN pixels without it.
+- `Vendor/cfitsio`: CFITSIO sources, built as a static library. The only change is in `ffgttb` of `getkey.c`, where three errors were compared and not assigned (`return(*status == BAD_NAXES)`): to be made again after an update, unless it has it. Swift sees only the short function names (`ffgpxvll`, not `fits_read_pixll`), the long ones being macros. Always pass a real `anynul` pointer: CFITSIO crashes on NaN pixels without it.
 - `FITSKit`: everything that matters, shared by the extensions, the app and `fitsrender`.
   - `FITSFile` reads headers and data. Images are read in strips and averaged down, so memory does not depend on their size.
   - `Plot.swift` decides whether an HDU is a spectrum, X-ray spectrum or light curve, from column names or the image axes. `SpectralAxis.swift` has the wavelength solutions (linear, log, SDSS `COEFF0`, IRAF multispec). New formats go here, with a test writing a synthetic file.

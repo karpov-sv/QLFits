@@ -136,10 +136,11 @@ public struct PreviewPage {
             var isInteger = false
             if case .image(let axes, let bitpix) = hdu.content {
                 isInteger = bitpix > 0 && (hdu.header.double("BSCALE") ?? 1) == 1
-                if let axis = SpectralAxis(hdu.header, axis: 1), axis.isExplicit, axes[0] >= 100 {
+                let spectral = SpectralAxis.ofImage(hdu, primary: file.hdus.first)
+                if let (axis, isHorizontal) = spectral, isHorizontal {
                     horizontal = axis
                     if axis.label.isGuess { notes.append("no wavelength unit given, assumed from the values") }
-                } else if let axis = SpectralAxis(hdu.header, axis: 2), axis.isExplicit, axes[1] >= 100 {
+                } else if let (axis, _) = spectral {
                     let ends = [1, Double(axes[1])].map { String(format: "%.6g", axis.value(pixel: $0)) }
                     notes.append("\(axis.label.text) along the vertical axis: \(ends[0]) to \(ends[1])")
                 }
@@ -260,7 +261,7 @@ public struct PreviewPage {
     svg.axis { display: block; width: 100%; } .tick { stroke: var(--fg); }
     svg.plot { display: block; width: 100%; height: auto; margin-top: 6px; }
     svg text { fill: var(--fg); } .grid { stroke: var(--line); stroke-width: .7; } .frame { fill: none; stroke: var(--dim); }
-    polyline { fill: none; stroke-width: 1; stroke-linejoin: round; } .line0 { stroke: var(--plot0); } .line1 { stroke: var(--plot1); }
+    polyline { fill: none; stroke-width: 1; stroke-linejoin: round; stroke-linecap: round; } .line0 { stroke: var(--plot0); } .line1 { stroke: var(--plot1); }
     .dots { fill: none; stroke: var(--plot0); stroke-width: 2.4; stroke-linecap: round; } .dots.flagged { stroke: var(--dim); opacity: .35; } .band { fill: var(--band); }
     .nogrid .grid { display: none; }
     .cursor { stroke: var(--dim); stroke-dasharray: 3 3; display: none; } .dot { fill: var(--plot1); display: none; }

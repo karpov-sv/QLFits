@@ -17,8 +17,8 @@ public struct Graph {
     let xTicks: [Tick]
     let yTicks: [Tick]
     let yLabel: String
-    /// Polylines, with y counted down from the top.
-    let lines: [[CGPoint]]
+    /// Polylines, with y counted down from the top: for each of the series, its pieces between undefined points.
+    let lines: [[[CGPoint]]]
     let bands: [[CGPoint]]
     /// Whether some points are far enough from the others to be left outside.
     public let isClipped: Bool
@@ -71,22 +71,25 @@ public struct Graph {
         }
         yLabel = factor == 0 ? plot.yLabel : "\(plot.yLabel) × 10\(Self.superscript(factor))"
 
-        var lines: [[CGPoint]] = [], bands: [[CGPoint]] = []
+        var lines: [[[CGPoint]]] = [], bands: [[CGPoint]] = []
         for series in plot.series {
-            let columns = Self.columns(series, count: Int(frame.width), index: { Int(px($0) - frame.minX) })
+            let pieces = Self.pieces(series, index: { Int(px($0) - frame.minX) })
             switch plot.style {
             case .points:
-                lines.append(Self.thinned(zip(series.x, series.y).map { CGPoint(x: px($0), y: py($1)) }))
+                lines.append([Self.thinned(zip(series.x, series.y).map { CGPoint(x: px($0), y: py($1)) })])
             case .line, .steps:
-                var line: [CGPoint] = []
-                for i in columns.flatMap(\.extremes) {
-                    let point = CGPoint(x: px(series.x[i]), y: py(series.y[i]))
-                    if plot.style == .steps, let last = line.last { line.append(CGPoint(x: point.x, y: last.y)) }
-                    line.append(point)
-                }
-                lines.append(line)
+                lines.append(pieces.map { columns in
+                    var line: [CGPoint] = []
+                    for i in columns.flatMap(\.extremes) {
+                        let point = CGPoint(x: px(series.x[i]), y: py(series.y[i]))
+                        if plot.style == .steps, let last = line.last { line.append(CGPoint(x: point.x, y: last.y)) }
+                        line.append(point)
+                    }
+                    // A point between two gaps is a line of no length, seen as a dot
+                    return line.count == 1 ? line + line : line
+                })
             }
-            if plot.style == .line, series.error != nil {
+            for columns in pieces where plot.style == .line && series.error != nil {
                 let known = columns.filter { $0.error.isFinite }
                 let upper = known.map { CGPoint(x: px($0.x), y: py($0.mean + $0.error)) }
                 let lower = known.map { CGPoint(x: px($0.x), y: py($0.mean - $0.error)) }
@@ -102,8 +105,8 @@ public struct Graph {
     /// The range to show, and whether it leaves something out.
     private static func yRange(_ plot: Plot) -> (Double, Double, Bool) {
         var low = Double.infinity, high = -Double.infinity
-        let trusted = plot.series.filter { !$0.isFlagged }
-        for value in trusted.lazy.flatMap(\.y) {
+        let trusted = plot.series.filter { !$0.isFlagged }.map { $0.y.filter(\.isFinite) }
+        for value in trusted.lazy.joined() {
             low = min(low, value)
             high = max(high, value)
         }
@@ -114,8 +117,8 @@ public struct Graph {
         }
 
         var typical: (low: Double, high: Double)?
-        for series in trusted {
-            guard let range = plot.style == .line ? spectrumRange(series.y) : pointRange(series.y) else { continue }
+        for y in trusted {
+            guard let range = plot.style == .line ? spectrumRange(y) : pointRange(y) else { continue }
             typical = (min(range.low, typical?.low ?? .infinity), max(range.high, typical?.high ?? -.infinity))
         }
         // Cut only what takes a good part of the graph from everything else
@@ -169,25 +172,34 @@ public struct Graph {
     }
 
     /// What is left of a series with each pixel column reduced to its first, lowest, highest and last points.
-    private static func columns(_ series: Plot.Series, count: Int, index: (Double) -> Int) -> [Column] {
-        var result: [Column] = []
-        var start = 0
+    /// Undefined points divide it, unless there are others on both sides of them in the same column.
+    private static func pieces(_ series: Plot.Series, index: (Double) -> Int) -> [[Column]] {
+        var result: [[Column]] = []
+        var start = 0, isBroken = true
         while start < series.x.count {
+            guard series.y[start].isFinite else {
+                isBroken = true
+                start += 1
+                continue
+            }
             let bin = index(series.x[start])
             var end = start + 1
             while end < series.x.count, index(series.x[end]) == bin { end += 1 }
 
-            var low = start, high = start, sum = 0.0, errorSum = 0.0, errorCount = 0.0, xSum = 0.0
-            for i in start..<end {
+            var low = start, high = start, last = start, count = 0.0, sum = 0.0, errorSum = 0.0, errorCount = 0.0, xSum = 0.0
+            for i in start..<end where series.y[i].isFinite {
+                last = i
+                count += 1
                 if series.y[i] < series.y[low] { low = i }
                 if series.y[i] > series.y[high] { high = i }
                 sum += series.y[i]
                 xSum += series.x[i]
                 if let error = series.error?[i], error.isFinite { errorSum += error; errorCount += 1 }
             }
-            let n = Double(end - start)
-            result.append(Column(extremes: Set([start, low, high, end - 1]).sorted(), x: xSum / n, mean: sum / n,
-                                 error: errorCount > 0 ? errorSum / errorCount : .nan))
+            if isBroken { result.append([]) }
+            result[result.count - 1].append(Column(extremes: Set([start, low, high, last]).sorted(), x: xSum / count, mean: sum / count,
+                                                   error: errorCount > 0 ? errorSum / errorCount : .nan))
+            isBroken = last < end - 1
             start = end
         }
         return result
@@ -259,13 +271,13 @@ public struct Graph {
         }
         out += "<g clip-path=\"url(#c)\">"
         for band in bands { out += "<polygon class=\"band\" points=\"\(path(band))\"/>" }
-        for (i, line) in lines.enumerated() {
+        for (i, pieces) in lines.enumerated() {
             if plot.style == .points {
                 let flagged = plot.series[i].isFlagged ? " flagged" : ""
-                let dots = line.map { "M\(n($0.x)) \(n($0.y))h0" }.joined()
+                let dots = pieces.joined().map { "M\(n($0.x)) \(n($0.y))h0" }.joined()
                 out += "<path class=\"dots\(flagged)\" d=\"\(dots)\"/>"
             } else {
-                out += "<polyline class=\"line\(i % 2)\" points=\"\(path(line))\"/>"
+                for line in pieces { out += "<polyline class=\"line\(i % 2)\" points=\"\(path(line))\"/>" }
             }
         }
         out += "</g>"
@@ -293,17 +305,17 @@ public struct Graph {
         context.setLineWidth(lineWidth)
         let colors = [CGColor(red: 0.10, green: 0.37, blue: 0.71, alpha: 1), CGColor(red: 0.80, green: 0.36, blue: 0.10, alpha: 1)]
 
-        for (i, line) in lines.enumerated() {
+        for (i, pieces) in lines.enumerated() {
             // Dimmed points would only be noise at this size
             if plot.series[i].isFlagged { continue }
             let color = plot.style == .points ? colors[0] : colors[i % 2]
             if plot.style == .points {
                 context.setFillColor(color)
                 let r = lineWidth
-                for p in line { context.fillEllipse(in: CGRect(x: p.x - r, y: p.y - r, width: 2 * r, height: 2 * r)) }
-            } else if line.count > 1 {
+                for p in pieces.joined() { context.fillEllipse(in: CGRect(x: p.x - r, y: p.y - r, width: 2 * r, height: 2 * r)) }
+            } else {
                 context.setStrokeColor(color)
-                context.addLines(between: line)
+                for line in pieces { context.addLines(between: line) }
                 context.strokePath()
             }
         }

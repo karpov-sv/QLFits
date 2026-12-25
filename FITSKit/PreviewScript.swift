@@ -156,31 +156,42 @@ extension PreviewPage {
               return;
             }
             var points = [], upper = [], lower = [], i = 0, n = s.x.length;
+            // Ends a piece of the curve, where there are undefined points
+            function finish() {
+              // A point between two gaps is a line of no length, seen as a dot
+              if (points.length === 1) points.push(points[0]);
+              if (points.length) curves += '<polyline class="line' + index % 2 + '" points="' + points.join(' ') + '"/>';
+              if (upper.length > 1) bands += '<polygon class="band" points="' + upper.concat(lower.reverse()).join(' ') + '"/>';
+              points = []; upper = []; lower = [];
+            }
             while (i < n) {
+              if (s.y[i] === null) { finish(); i++; continue; }
               // Points just outside are needed to draw the curve up to the edge
               if (!inside(s.x[i]) && !(i > 0 && inside(s.x[i - 1])) && !(i + 1 < n && inside(s.x[i + 1]))) { i++; continue; }
-              var bin = Math.floor(px(s.x[i])), low = i, high = i, first = i, sum = 0, errors = 0, known = 0;
+              var bin = Math.floor(px(s.x[i])), low = i, high = i, first = i, last = i, count = 0, sum = 0, errors = 0, known = 0;
               do {
+                if (s.y[i] === null) { i++; continue; }
+                last = i; count++;
                 if (s.y[i] < s.y[low]) low = i;
                 if (s.y[i] > s.y[high]) high = i;
                 sum += s.y[i];
                 if (s.e && s.e[i] !== null) { errors += s.e[i]; known++; }
                 i++;
               } while (i < n && Math.floor(px(s.x[i])) === bin);
-              [first, low, high, i - 1].sort(function (a, b) { return a - b; }).forEach(function (k, j, all) {
+              [first, low, high, last].sort(function (a, b) { return a - b; }).forEach(function (k, j, all) {
                 if (j && all[j - 1] === k) return;
                 var y = py(s.y[k]).toFixed(1), x = px(s.x[k]).toFixed(1);
                 if (data.style === 'steps' && points.length) points.push(x + ',' + points[points.length - 1].split(',')[1]);
                 points.push(x + ',' + y);
               });
               if (known) {
-                var x = ((px(s.x[first]) + px(s.x[i - 1])) / 2).toFixed(1), mean = sum / (i - first);
+                var x = ((px(s.x[first]) + px(s.x[last])) / 2).toFixed(1), mean = sum / count;
                 upper.push(x + ',' + py(mean + errors / known).toFixed(1));
                 lower.push(x + ',' + py(mean - errors / known).toFixed(1));
               }
+              if (last < i - 1) finish();
             }
-            if (upper.length > 1) bands += '<polygon class="band" points="' + upper.concat(lower.reverse()).join(' ') + '"/>';
-            curves += '<polyline class="line' + index % 2 + '" points="' + points.join(' ') + '"/>';
+            finish();
           });
           return out + '<g clip-path="url(#c)">' + bands + curves + '</g>';
         }
@@ -219,7 +230,7 @@ extension PreviewPage {
           data.series.forEach(function (s) {
             if (s.flagged) return;
             for (var i = 0; i < s.x.length; i++) {
-              if (!inside(s.x[i])) continue;
+              if (s.y[i] === null || !inside(s.x[i])) continue;
               var dx = px(s.x[i]) - p.x;
               if (dx > 30 || dx < -30) continue;
               // Along a curve what matters is the position along the axis
@@ -272,7 +283,7 @@ extension PreviewPage {
           var x0 = xAt(r.x0), x1 = xAt(r.x1), low = Infinity, high = -Infinity, count = 0;
           data.series.forEach(function (s) {
             if (s.flagged) return;
-            for (var i = 0; i < s.x.length; i++) if (s.x[i] >= x0 && s.x[i] <= x1) {
+            for (var i = 0; i < s.x.length; i++) if (s.y[i] !== null && s.x[i] >= x0 && s.x[i] <= x1) {
               count++; low = Math.min(low, s.y[i]); high = Math.max(high, s.y[i]);
             }
           });
