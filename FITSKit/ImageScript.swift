@@ -186,8 +186,13 @@ extension PreviewPage {
         function automatic() {
           if (!local || isFull()) return data.cuts[plane][preset].slice();
           load();
-          var x = Math.floor(view[0]), top = Math.floor(view[1]), w = Math.min(W, Math.ceil(view[0] + view[2])) - x, h = Math.min(H, Math.ceil(view[1] + view[3])) - top;
-          var from = (plane * H + H - top - h) * W + x;
+          var x0 = Math.floor(view[0]), x1 = Math.min(W, Math.ceil(view[0] + view[2]));
+          var y0 = H - Math.min(H, Math.ceil(view[1] + view[3])), y1 = H - Math.floor(view[1]), s = data.section;
+          // Without the edges of the detector, unless there is nothing else
+          if (s && Math.max(x0, s[0]) < Math.min(x1, s[1]) && Math.max(y0, s[2]) < Math.min(y1, s[3])) {
+            x0 = Math.max(x0, s[0]); x1 = Math.min(x1, s[1]); y0 = Math.max(y0, s[2]); y1 = Math.min(y1, s[3]);
+          }
+          var w = x1 - x0, h = y1 - y0, from = (plane * H + y0) * W + x0;
           return limits(w * h, function (i) { return values[codes[from + Math.floor(i / w) * W + i % w]]; }, preset);
         }
         // Once another part is in sight

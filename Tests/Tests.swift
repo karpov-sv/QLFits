@@ -247,6 +247,36 @@ final class Tests: XCTestCase {
         XCTAssertEqual(pixels[5], 5)
     }
 
+    func testDataSection() throws {
+        func section(_ text: String, axes: [Int] = [100, 50], binning: Int = 1) throws -> [Range<Int>]? {
+            let url = try write(UUID().uuidString) { self.image($0, [2, 2], [1, 2, 3, 4], ["DATASEC = '\(text)'"], &$1) }
+            return FITSPlane.Section(try FITSFile(url: url).hdus[0].header, axes: axes, binning: binning).map { [$0.x, $0.y] }
+        }
+        XCTAssertEqual(try section("[11:90,1:50]"), [10..<90, 0..<50])
+        XCTAssertEqual(try section(" [ 90:11, 5 : 40 ]"), [10..<90, 4..<40])
+        // Only the averaged pixels that are all inside, and the last ones that are of fewer
+        XCTAssertEqual(try section("[11:90,1:50]", binning: 3), [4..<30, 0..<17])
+        XCTAssertEqual(try section("[11:90,1:50,1:7]", axes: [100, 50, 7]), [10..<90, 0..<50])
+        for wrong in ["[1:100,1:50]", "[11:101,1:50]", "[0:90,1:50]", "[11:90]", "[*,1:40]", "11:90,1:50", "[11:90,1:50", "[a:b,c:d]", "[]", ""] {
+            XCTAssertNil(try section(wrong), wrong)
+        }
+        XCTAssertNil(try section("[50:51,1:50]", binning: 10))
+
+        // Edges much darker than the rest
+        let pixels = (0..<5000).map { $0 % 100 < 10 || $0 >= 4500 ? 0 : 1000 + Double($0 % 7) }
+        let url = try write { self.image($0, [100, 50], pixels, ["DATASEC = '[11:100,1:45]'"], &$1) }
+        let file = try FITSFile(url: url), plane = try file.readPlane(file.hdus[0], maxSize: 100)
+        for interval in DisplayInterval.allCases {
+            let limits = plane.limits(interval)
+            XCTAssertGreaterThanOrEqual(limits.low, 1000)
+            XCTAssertEqual(limits.high, 1006)
+        }
+        // Undefined there, so of all the rest
+        let empty = try write("b.fits") { self.image($0, [100, 50], pixels.map { $0 > 0 ? .nan : 5 }, ["DATASEC = '[11:100,1:45]'"], &$1) }
+        let other = try FITSFile(url: empty)
+        XCTAssertEqual(try other.readPlane(other.hdus[0], maxSize: 100).limits(.minmax).low, 4)
+    }
+
     func testCutsOfScript() throws {
         let context = try XCTUnwrap(JSContext())
         context.evaluateScript(PreviewPage.cutsScript)

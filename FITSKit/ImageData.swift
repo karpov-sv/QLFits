@@ -11,6 +11,8 @@ struct ImageData: Encodable {
     let coding: [Double]
     /// For each of the planes.
     let cuts: [[String: [Double]]]
+    /// The first and the past the last columns, and the same for the rows from the bottom, of the part that the cuts are to be of.
+    let section: [Int]?
     /// Titles of the planes of a cube, or of as many of them as there is room for; one for a plain image.
     let planes: [String]
     /// The plane to start with.
@@ -23,7 +25,7 @@ struct ImageData: Encodable {
     let pixels: String
 
     private enum CodingKeys: CodingKey {
-        case width, height, binning, coding, cuts, planes, current, interval, stretch, inverted, sky, axis
+        case width, height, binning, coding, cuts, section, planes, current, interval, stretch, inverted, sky, axis
     }
 
     init?(_ planes: [FITSPlane], titles: [String] = [""], current: Int = 0, isInteger: Bool, header: FITSHeader, axis: SpectralAxis.Parameters?, options: RenderOptions) {
@@ -39,6 +41,7 @@ struct ImageData: Encodable {
         inverted = options.inverted
         self.planes = titles
         self.current = current
+        section = plane.section.map { [$0.x.lowerBound, $0.x.upperBound, $0.y.lowerBound, $0.y.upperBound] }
         cuts = planes.map { plane in
             Dictionary(uniqueKeysWithValues: DisplayInterval.allCases.map {
                 let limits = plane.limits($0)

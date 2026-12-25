@@ -74,6 +74,30 @@ public struct FITSPlane {
     public let planeCount: Int
     /// Whether a part of the image could not be read.
     public let isIncomplete: Bool
+    /// The part that is of the sky, and not of the edges of the detector, if the header tells it.
+    var section: Section?
+
+    struct Section: Equatable {
+        let x, y: Range<Int>
+
+        /// From DATASEC, as `[31:4126,12:4107]`, in the pixels of an image averaged by `binning`: only those that are all inside.
+        /// Nil if it makes no sense for the image, as when that was trimmed later, or if it is all of it.
+        init?(_ header: FITSHeader, axes: [Int], binning: Int) {
+            guard let text = header.string("DATASEC")?.filter({ !$0.isWhitespace }), text.hasPrefix("["), text.hasSuffix("]") else { return nil }
+            let parts = text.dropFirst().dropLast().split(separator: ",", omittingEmptySubsequences: false)
+            guard parts.count == axes.count || parts.count == 2, axes.count >= 2 else { return nil }
+            let ranges = zip(parts, axes).prefix(2).compactMap { part, length -> Range<Int>? in
+                let ends = part.split(separator: ":", omittingEmptySubsequences: false).map { Int($0) }
+                // They go backwards if the image is flipped
+                guard ends.count == 2, let a = ends[0], let b = ends[1], min(a, b) >= 1, max(a, b) <= length else { return nil }
+                // The last of the averaged pixels may be of fewer
+                let low = (min(a, b) - 1 + binning - 1) / binning, high = max(a, b) == length ? (length + binning - 1) / binning : max(a, b) / binning
+                return low < high ? low..<high : nil
+            }
+            guard ranges.count == 2, zip(ranges, axes).contains(where: { $0.count < ($1 + binning - 1) / binning }) else { return nil }
+            (x, y) = (ranges[0], ranges[1])
+        }
+    }
 }
 
 /// Read-only access to a FITS file. Not thread safe: use an instance from one thread at a time.
@@ -295,6 +319,7 @@ public final class FITSFile {
             }
         }
         return FITSPlane(width: width, height: height, pixels: pixels, binning: bin,
-                         planeIndex: plane, planeCount: planes, isIncomplete: isIncomplete)
+                         planeIndex: plane, planeCount: planes, isIncomplete: isIncomplete,
+                         section: FITSPlane.Section(hdu.header, axes: axes, binning: bin))
     }
 }
