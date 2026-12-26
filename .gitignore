@@ -11,5 +11,6 @@ xcuserdata
 *.xcscheme
 Pods
 Carthage
+Samples
 
 !QLFits4.xcodeproj/xcshareddata/xcschemes/*.xcscheme

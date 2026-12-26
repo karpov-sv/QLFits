@@ -4,7 +4,7 @@ QuickLook previews and thumbnails of FITS files for macOS 12 and later: select a
 
 This is a rewrite of [QLFits](https://github.com/onekiloparsec/QLFits) by Cédric Foellmi, whose QuickLook plugin no longer loads on current versions of macOS.
 
-<img src="Resources/spectrum.png" width="49%" alt="Preview of an SDSS spectrum with markers of spectral lines"> <img src="Resources/image.jpg" width="49%" alt="Preview of an image of M51 with a grid of sky coordinates">
+<img src="Resources/spectrum.png" width="49%" alt="Preview of an SDSS spectrum with markers of spectral lines"> <img src="Resources/image.jpg" width="49%" alt="Preview of an image of M51 with a grid of sky coordinates and arrows to the north and the east">
 
 <sub>Data: SDSS DR17; Digitized Sky Survey, STScI.</sub>
 
@@ -16,12 +16,24 @@ This is a rewrite of [QLFits](https://github.com/onekiloparsec/QLFits) by Cédri
   - 1D images with a linear or logarithmic axis, also in the old SDSS style
   - IRAF multispec, with linear, logarithmic, Chebyshev and Legendre dispersion functions
   - tables with wavelength and flux columns, either a value or a whole array per cell
+  - two-dimensional spectra, shown as images
 - X-ray (PHA) spectra, and light curves
 - Columns and first rows of tables
 
 Graphs show the values under the cursor. Drag to zoom, sideways for a range in wavelength or diagonally for a box, and double-click to return. Buttons above toggle the grid and the markers of common spectral lines, by groups or all at once, which may be shifted by a velocity or a redshift. Their wavelengths are those in vacuum if the file is known to use it, as SDSS does, and in air otherwise.
 
-Images have controls for the cuts, the stretch and the colours. Drag the edges of the range on the histogram to change the contrast, or its middle for the brightness. **Local** makes the automatic cuts follow the part of the image in sight, and turning it off keeps them. Pixels out of the `DATASEC` of the header are not taken into account for the automatic cuts. Drag or pinch over the image to zoom, and switch dragging to **Pan**, or hold Shift, to move around, and double-click to return. Spectral lines can be marked over two-dimensional spectra too, if the header has their wavelengths. The position, the value and the sky coordinates are shown for the pixel under the cursor, and there are pixel and sky grids, and arrows to the north and the east. Cubes have a slider for their planes, up to 200 evenly spread ones if there are more. Large images are reduced by averaging, and in files of many only the first ones have the controls.
+Spectra break where values are undefined.
+
+Images have controls above them:
+
+- **Cuts and stretch**: drag the edges of the range on the histogram to change the contrast, or its middle for the brightness. **Local** makes the automatic cuts follow the part of the image in sight, and turning it off keeps them. Pixels out of the `DATASEC` of the header are not taken into account for the automatic cuts.
+- **Colours**: grey, heat, and Viridis, Inferno, Magma, Plasma, Cividis, Cool, Blues and Coolwarm of matplotlib, any of them also inverted.
+- **Zoom and pan**: drag or pinch over the image to zoom, and double-click to return. To move around, switch dragging to **Pan**, or hold Shift. Pinching outside of the image zooms the whole page.
+- **Coordinates**: the position, the value and the sky coordinates of the pixel under the cursor, pixel and sky grids, and arrows to the north and the east.
+- **Two-dimensional spectra**: the wavelength under the cursor, and the same markers of spectral lines as for graphs, if the header has the wavelengths.
+- **Cubes**: a slider for the planes, up to 200 evenly spread ones if there are more.
+
+Large images are reduced by averaging, and in files of many only the first ones have the controls.
 
 Extensions: fits, fit, fts, ft, fz, mt, imfits, imfit, uvfits, uvfit, pha, rmf, arf, rsp, pi, lc, evt, att, orb. Gzipped files (`.fits.gz`) are usually not recognised, as macOS takes them for plain gzip archives.
 
@@ -35,7 +47,7 @@ ditto build/DerivedData/Build/Products/Release/QLFits4.app /Applications/QLFits4
 open /Applications/QLFits4.app
 ```
 
-The app has the settings: the cuts, stretch and colours of images, also for thumbnails, and whether previews open with local cuts, the grids, the arrows, or dragging set to pan. It does not need to keep running. If previews do not appear, check that its extensions are enabled in System Settings, and that no other FITS previewer is.
+The app has the settings, and does not need to keep running. They are the cuts, stretch and colours of images, inverted or not, which are also for thumbnails; object names on thumbnails; and whether previews open with all the headers expanded, local cuts, the grids, the arrows, or dragging set to pan. If previews do not appear, check that its extensions are enabled in System Settings, and that no other FITS previewer is.
 
 ## Updating the icons
 
@@ -57,4 +69,4 @@ If some icons still do not change, check that "Show icon preview" is on in the v
 
 ## License
 
-MIT, see [LICENSE](LICENSE). [CFITSIO](https://heasarc.gsfc.nasa.gov/fitsio/), included in `Vendor/cfitsio`, has [its own](Vendor/cfitsio/License.txt) permissive license.
+MIT, see [LICENSE](LICENSE). [CFITSIO](https://heasarc.gsfc.nasa.gov/fitsio/), included in `Vendor/cfitsio`, with one bug fixed in `getkey.c`, has [its own](Vendor/cfitsio/License.txt) permissive license.
