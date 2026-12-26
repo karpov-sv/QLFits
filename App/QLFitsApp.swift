@@ -19,6 +19,12 @@ struct SettingsView: View {
     @AppStorage(RenderOptions.Key.interval) private var interval = defaults.interval
     @AppStorage(RenderOptions.Key.stretch) private var stretch = defaults.stretch
     @AppStorage(RenderOptions.Key.inverted) private var inverted = defaults.inverted
+    @AppStorage(RenderOptions.Key.colours) private var colours = defaults.colours
+    @AppStorage(RenderOptions.Key.localCuts) private var localCuts = defaults.localCuts
+    @AppStorage(RenderOptions.Key.pixelGrid) private var pixelGrid = defaults.pixelGrid
+    @AppStorage(RenderOptions.Key.skyGrid) private var skyGrid = defaults.skyGrid
+    @AppStorage(RenderOptions.Key.compass) private var compass = defaults.compass
+    @AppStorage(RenderOptions.Key.drag) private var drag = defaults.drag
     @AppStorage(RenderOptions.Key.thumbnailLabels) private var thumbnailLabels = defaults.thumbnailLabels
 
     var body: some View {
@@ -42,7 +48,22 @@ struct SettingsView: View {
                     Text("Asinh").tag(DisplayStretch.asinh)
                     Text("Log").tag(DisplayStretch.log)
                 }
-                Toggle("Dark objects on white", isOn: $inverted)
+                Picker("Image colours:", selection: $colours) {
+                    ForEach(Colormap.allCases, id: \.self) { Text($0.rawValue) }
+                }
+                Toggle("Invert the colours", isOn: $inverted)
+            }
+            Divider()
+            Text("When a preview opens").font(.headline)
+            Form {
+                Picker("Dragging over images:", selection: $drag) {
+                    Text("Zooms").tag(DragMode.zoom)
+                    Text("Pans").tag(DragMode.pan)
+                }
+                Toggle("Local cuts when zoomed in", isOn: $localCuts)
+                Toggle("Sky grid", isOn: $skyGrid)
+                Toggle("Arrows to the north and the east", isOn: $compass)
+                Toggle("Pixel grid", isOn: $pixelGrid)
             }
             VStack(alignment: .leading, spacing: 4) {
                 Button("Refresh Icons") { IconCache.refresh() }

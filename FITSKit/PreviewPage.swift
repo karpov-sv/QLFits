@@ -128,7 +128,7 @@ public struct PreviewPage {
                 size = min(size, Int(Double(pixelBudget / min(planeCount, 16)).squareRoot()))
             }
             let plane = try file.readPlane(hdu, maxSize: max(size, 16))
-            guard let image = plane.cgImage(interval: options.interval, stretch: options.stretch, inverted: options.inverted),
+            guard let image = plane.cgImage(interval: options.interval, stretch: options.stretch, inverted: options.inverted, colours: options.colours),
                   let png = pngData(image) else { return ("", ["Cannot draw the image"]) }
             let source = attach(png, "hdu\(hdu.index).png")
             var notes: [String] = []

@@ -247,6 +247,33 @@ final class Tests: XCTestCase {
         XCTAssertEqual(pixels[5], 5)
     }
 
+    func testColours() throws {
+        XCTAssertEqual(Colormap.grey.palette[128], 0xff80_8080)
+        XCTAssertEqual([Colormap.viridis.palette[0], Colormap.viridis.palette[255]], [0xff54_0144, 0xff25_e7fd])
+        let plane = FITSPlane(width: 2, height: 2, pixels: [0, .nan, 5, 10], binning: 1, planeIndex: 0, planeCount: 1, isIncomplete: false)
+        func bytes(_ colours: Colormap, inverted: Bool = false) throws -> [UInt8] {
+            try [UInt8](XCTUnwrap(plane.cgImage(interval: .minmax, stretch: .linear, inverted: inverted, colours: colours)?.dataProvider?.data) as Data)
+        }
+        XCTAssertEqual(try bytes(.grey), [127, 255, 0, 0])
+        XCTAssertEqual(try bytes(.cool), [127, 128, 255, 255, 255, 0, 255, 255, 0, 255, 255, 255, 0, 0, 0, 255])
+        XCTAssertEqual(try Array(bytes(.cool, inverted: true).suffix(8)), [255, 0, 255, 255, 255, 255, 255, 255])
+    }
+
+    func testOptions() throws {
+        let name = UUID().uuidString, defaults = try XCTUnwrap(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+        XCTAssertEqual(RenderOptions(defaults: defaults).colours, .grey)
+        defaults.set("Viridis", forKey: RenderOptions.Key.colours)
+        defaults.set("pan", forKey: RenderOptions.Key.drag)
+        defaults.set(true, forKey: RenderOptions.Key.skyGrid)
+        let options = RenderOptions(defaults: defaults)
+        XCTAssertEqual(options.colours, .viridis)
+        XCTAssertEqual(options.drag, .pan)
+        XCTAssertEqual([options.skyGrid, options.compass, options.pixelGrid, options.localCuts], [true, false, false, false])
+        defaults.set("Unknown", forKey: RenderOptions.Key.colours)
+        XCTAssertEqual(RenderOptions(defaults: defaults).colours, .grey)
+    }
+
     func testDataSection() throws {
         func section(_ text: String, axes: [Int] = [100, 50], binning: Int = 1) throws -> [Range<Int>]? {
             let url = try write(UUID().uuidString) { self.image($0, [2, 2], [1, 2, 3, 4], ["DATASEC = '\(text)'"], &$1) }

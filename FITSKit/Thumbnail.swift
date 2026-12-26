@@ -25,7 +25,7 @@ public struct Thumbnail {
                 found = .plot(plot)
             } else if case .image(let axes, _) = hdu.content, axes.count >= 2,
                       let plane = try? file.readPlane(hdu, maxSize: max(pixels, 16), pixelBudget: 20_000_000),
-                      let image = plane.cgImage(interval: options.interval, stretch: options.stretch, inverted: options.inverted) {
+                      let image = plane.cgImage(interval: options.interval, stretch: options.stretch, inverted: options.inverted, colours: options.colours) {
                 found = .image(image)
             }
             if found != nil { break }

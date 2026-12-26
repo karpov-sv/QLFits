@@ -17,15 +17,15 @@ struct ImageData: Encodable {
     let planes: [String]
     /// The plane to start with.
     let current: Int
-    let interval, stretch: String
-    let inverted: Bool
+    let interval, stretch, colours, drag: String
+    let inverted, local, pixelGrid, skyGrid, compass: Bool
     let sky: SkyCoordinates?
     let axis: SpectralAxis.Parameters?
     /// Base64 of little endian 16 bit codes, plane by plane, the bottom row first; 65535 is for undefined.
     let pixels: String
 
     private enum CodingKeys: CodingKey {
-        case width, height, binning, coding, cuts, section, planes, current, interval, stretch, inverted, sky, axis
+        case width, height, binning, coding, cuts, section, planes, current, interval, stretch, colours, drag, inverted, local, pixelGrid, skyGrid, compass, sky, axis
     }
 
     init?(_ planes: [FITSPlane], titles: [String] = [""], current: Int = 0, isInteger: Bool, header: FITSHeader, axis: SpectralAxis.Parameters?, options: RenderOptions) {
@@ -38,7 +38,13 @@ struct ImageData: Encodable {
         binning = plane.binning
         interval = options.interval.rawValue
         stretch = options.stretch.rawValue
+        colours = options.colours.rawValue
+        drag = options.drag.rawValue
         inverted = options.inverted
+        local = options.localCuts
+        pixelGrid = options.pixelGrid
+        skyGrid = options.skyGrid
+        compass = options.compass
         self.planes = titles
         self.current = current
         section = plane.section.map { [$0.x.lowerBound, $0.x.upperBound, $0.y.lowerBound, $0.y.upperBound] }

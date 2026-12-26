@@ -57,19 +57,7 @@ extension PreviewPage {
 
       var RAD = Math.PI / 180;
 
-      // Colours to interpolate between, from the lowest values to the highest. Most are those of matplotlib
-      var COLOURS = {
-        Grey: '000000 ffffff',
-        Heat: '000000 ff0000 ffff00 ffffff',
-        Viridis: '440154 472d7b 3b528b 2c728e 21918c 28ae80 5ec962 addc30 fde725',
-        Inferno: '000004 210c4a 57106e 8a226a bc3754 e45a31 f98e09 f9cb35 fcffa4',
-        Magma: '000004 100b2d 2c115f 51127c 721f81 932b80 b73779 d8456c f1605d fc8961 feb078 fed799 fcfdbf',
-        Plasma: '0d0887 4c02a1 7e03a8 aa2395 cc4778 e66c5c f89540 fdc527 f0f921',
-        Cividis: '00224e 002e6a 1a386f 32436d 434e6c 535a6d 61656f 6f7073 7d7c78 8c8878 9b9476 aba072 bcae6c cdbb63 dec958 f0d846 fee838',
-        Cool: '00ffff ff00ff',
-        Blues: 'f7fbff deebf7 c6dbef 9dcae1 6aaed6 4191c6 2070b4 08509b 08306b',
-        Coolwarm: '3b4cc0 4e68d8 6282ea 779af7 8db0fe a3c2fe b9d0f9 ccd9ed dddcdc ecd3c5 f5c4ac f7b093 f4987a eb7d62 dd5f4b ca3b37 b40426'
-      };
+      var COLOURS = \#(Colormap.script);
 
       // The colour for each of 256 levels, with its bytes as the canvas has them
       function palette(name) {
@@ -138,7 +126,8 @@ extension PreviewPage {
         var W = data.width, H = data.height, bin = data.binning;
         var codes = null, values = null, source = null, histogram = null, canvas = null;
         var full = [0, 0, W, H], view = full.slice(), plane = data.current, preset = data.interval, cuts = data.cuts[plane][preset].slice(), stretch = data.stretch, inverted = data.inverted;
-        var pixelGrid = false, skyGrid = false, compass = false, colours = 'Grey', start = null, lines = null, local = false;
+        var pixelGrid = data.pixelGrid, skyGrid = !!data.sky && data.skyGrid, compass = !!data.sky && data.compass, colours = data.colours;
+        var start = null, lines = null, local = data.local, pans = data.drag === 'pan';
 
         // The pixels are only unpacked when needed, for the page to open quickly
         function load() {
@@ -181,6 +170,7 @@ extension PreviewPage {
           paint();
         });
         localButton.title = 'Cuts for the part of the image in sight';
+        localButton.classList.toggle('on', local);
         function setLocal(on) { local = on; localButton.classList.toggle('on', on); }
         // The cuts chosen, of the part in sight if they are to be local
         function automatic() {
@@ -198,7 +188,7 @@ extension PreviewPage {
         // Once another part is in sight
         function moved() {
           if (local) cuts = automatic();
-          if (local || !source) paint(); else show();
+          if (local) paint(); else show();
         }
         var selectStretch = choice('Stretch:', [['linear', 'Linear'], ['sqrt', 'Sqrt'], ['asinh', 'Asinh'], ['log', 'Log']], stretch, function (name) { stretch = name; paint(); });
         label('');
@@ -223,13 +213,19 @@ extension PreviewPage {
           maps.appendChild(b);
         });
         selectColours(colours);
-        button('Pixel grid', function (b) { pixelGrid = b.classList.toggle('on'); decorate(); });
-        if (data.sky) button('Sky grid', function (b) { skyGrid = b.classList.toggle('on'); decorate(); });
-        if (data.sky) button('N/E', function (b) { compass = b.classList.toggle('on'); decorate(); }).title = 'Arrows to the north and the east';
+        button('Pixel grid', function (b) { pixelGrid = b.classList.toggle('on'); decorate(); }).classList.toggle('on', pixelGrid);
+        if (data.sky) button('Sky grid', function (b) { skyGrid = b.classList.toggle('on'); decorate(); }).classList.toggle('on', skyGrid);
+        if (data.sky) {
+          var arrows = button('N/E', function (b) { compass = b.classList.toggle('on'); decorate(); });
+          arrows.title = 'Arrows to the north and the east';
+          arrows.classList.toggle('on', compass);
+        }
+        choice('Drag:', [['zoom', 'Zoom'], ['pan', 'Pan']], data.drag, function (name) { pans = name === 'pan'; frame.style.cursor = pans ? 'grab' : ''; });
+        frame.style.cursor = pans ? 'grab' : '';
         var reset = button('Reset', function () {
-          view = full.slice(); setLocal(false);
+          view = full.slice(); setLocal(data.local);
           preset = data.interval; cuts = automatic(); stretch = data.stretch; inverted = data.inverted;
-          selectCuts(data.interval); selectStretch(stretch); selectColours('Grey'); invert.classList.toggle('on', inverted);
+          selectCuts(data.interval); selectStretch(stretch); selectColours(data.colours); invert.classList.toggle('on', inverted);
           paint(); decorate();
         });
         reset.hidden = true;
@@ -240,7 +236,7 @@ extension PreviewPage {
         chart.setAttribute('viewBox', '0 0 240 36');
         tools.appendChild(chart);
         readout.className = 'readout';
-        readout.textContent = 'drag over the image to zoom, or the bars on the left to change the cuts';
+        readout.textContent = 'drag or pinch over the image to zoom, or the bars on the left to change the cuts';
         tools.appendChild(readout);
         box.insertBefore(bar, frame);
         box.insertBefore(maps, frame);
@@ -318,6 +314,8 @@ extension PreviewPage {
 
         // Puts the visible part on the screen
         function show() {
+          // Until something changes there is only the picture made beforehand
+          if (!source) return paint();
           if (!canvas) {
             canvas = document.createElement('canvas');
             frame.insertBefore(canvas, overlay);
@@ -329,7 +327,7 @@ extension PreviewPage {
           context.imageSmoothingEnabled = canvas.width < view[2] * 1.5;
           context.imageSmoothingQuality = 'high';
           context.drawImage(source, view[0], view[1], view[2], view[3], 0, 0, canvas.width, canvas.height);
-          reset.hidden = isFull() && !local && stretch === data.stretch && inverted === data.inverted && colours === 'Grey' && cuts.join() === data.cuts[plane][data.interval].join();
+          reset.hidden = isFull() && local === data.local && stretch === data.stretch && inverted === data.inverted && colours === data.colours && cuts.join() === data.cuts[plane][data.interval].join();
         }
         function isFull() { return view.join() === full.join(); }
 
@@ -416,6 +414,7 @@ extension PreviewPage {
           if (!start) return;
           var s = start;
           start = null;
+          frame.style.cursor = pans ? 'grab' : '';
           if (!s.pan && s.end) {
             var r = selected(s);
             if (r[2] * frame.clientWidth > 5) {
@@ -447,12 +446,37 @@ extension PreviewPage {
           if (event.button !== 0) return;
           event.preventDefault();
           var p = position(event);
-          start = {x: p.x, y: p.y, pan: event.shiftKey && !isFull(), view: view.slice()};
+          // Shift is for the other of the two. With all of the image in sight there is nowhere to move
+          start = {x: p.x, y: p.y, pan: pans !== event.shiftKey && (pans || !isFull()), view: view.slice()};
+          if (start.pan && pans) frame.style.cursor = 'grabbing';
         });
         frame.addEventListener('dblclick', function (event) {
           event.preventDefault();
           if (isFull()) return;
           view = full.slice();
+          moved(); decorate();
+        });
+
+        // Pinching, which WebKit offers to the page first, and zooms all of it if nobody takes it
+        var pinch = null;
+        function onGesture(name, action) {
+          frame.addEventListener(name, function (event) { event.preventDefault(); action(event); }, {passive: false});
+        }
+        onGesture('gesturestart', function (event) { start = null; pinch = {at: position(event), view: view.slice()}; });
+        onGesture('gesturechange', function (event) {
+          if (!pinch || !(event.scale > 0)) return;
+          var from = pinch.view, p = pinch.at;
+          // Not closer than a few pixels, as when dragging
+          var size = Math.min(1, Math.max(from[2] / W / event.scale, Math.min(from[2] / W, Math.max(6 / W, 2 / H))));
+          var w = size * W, h = size * H;
+          // What was under the pointer stays there, unless at the edge
+          view = size === 1 ? full.slice() : [Math.max(0, Math.min(W - w, from[0] + p.x * (from[2] - w))), Math.max(0, Math.min(H - h, from[1] + p.y * (from[3] - h))), w, h];
+          later(function () { show(); decorate(); });
+        });
+        // Local cuts wait for the end, not to flicker
+        onGesture('gestureend', function () {
+          if (!pinch) return;
+          pinch = null;
           moved(); decorate();
         });
 
@@ -609,6 +633,7 @@ extension PreviewPage {
         }
 
         window.addEventListener('resize', function () { if (canvas) show(); if (pixelGrid || skyGrid || compass || lines) decorate(); });
+        if (pixelGrid || skyGrid || compass) decorate();
         // After the page is on the screen, not to delay it
         requestAnimationFrame(function () { setTimeout(function () { if (!histogram) drawHistogram(); }); });
       }

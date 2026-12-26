@@ -93,8 +93,8 @@ extension FITSPlane {
                 Float(min(values[n - 1], median + Double(n - 1 - center) * slope)))
     }
 
-    /// An 8 bit greyscale image, the right way up.
-    public func cgImage(interval: DisplayInterval, stretch: DisplayStretch, inverted: Bool = false) -> CGImage? {
+    /// An 8 bit image, the right way up.
+    public func cgImage(interval: DisplayInterval, stretch: DisplayStretch, inverted: Bool = false, colours: Colormap = .grey) -> CGImage? {
         let (low, high) = limits(interval)
         let scale = 1 / (high - low)
         // Stretches go through a table, being slow to compute for every pixel. The logarithm is steep at the start, and needs a fine one
@@ -109,21 +109,27 @@ extension FITSPlane {
             }
             return UInt8(((inverted ? 1 - s : s) * 255).rounded())
         }
-        let blank: UInt8 = inverted ? 255 : 0
-
-        var bytes = [UInt8](repeating: blank, count: width * height)
-        for y in 0..<height {
-            let from = y * width, to = (height - 1 - y) * width
-            for x in 0..<width {
-                let value = pixels[from + x]
-                if value.isFinite {
-                    bytes[to + x] = table[Int(min(max((value - low) * scale, 0), 1) * 65535)]
+        func painted<Pixel>(_ shades: [Pixel], blank: Pixel) -> Data {
+            var result = [Pixel](repeating: blank, count: width * height)
+            for y in 0..<height {
+                let from = y * width, to = (height - 1 - y) * width
+                for x in 0..<width {
+                    let value = pixels[from + x]
+                    if value.isFinite {
+                        result[to + x] = shades[Int(min(max((value - low) * scale, 0), 1) * 65535)]
+                    }
                 }
             }
+            return result.withUnsafeBytes { Data($0) }
         }
-        guard let provider = CGDataProvider(data: Data(bytes) as CFData) else { return nil }
-        return CGImage(width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 8, bytesPerRow: width,
-                       space: CGColorSpace(name: CGColorSpace.genericGrayGamma2_2)!, bitmapInfo: [], provider: provider,
+        let isGrey = colours == .grey, palette = colours.palette
+        // Undefined pixels are black, or white if inverted, with any colours
+        let data = isGrey ? painted(table, blank: inverted ? 255 : 0)
+            : painted(table.map { palette[Int($0)].littleEndian }, blank: UInt32(inverted ? 0xffff_ffff : 0xff00_0000).littleEndian)
+        guard let provider = CGDataProvider(data: data as CFData) else { return nil }
+        return CGImage(width: width, height: height, bitsPerComponent: 8, bitsPerPixel: isGrey ? 8 : 32, bytesPerRow: isGrey ? width : 4 * width,
+                       space: CGColorSpace(name: isGrey ? CGColorSpace.genericGrayGamma2_2 : CGColorSpace.sRGB)!,
+                       bitmapInfo: isGrey ? [] : CGBitmapInfo(rawValue: CGImageAlphaInfo.noneSkipLast.rawValue), provider: provider,
                        decode: nil, shouldInterpolate: false, intent: .defaultIntent)
     }
 }
