@@ -9,6 +9,18 @@ struct QLFitsApp: App {
         }
         .windowStyle(.hiddenTitleBar)
         .commands { CommandGroup(replacing: .newItem) {} }
+        .fittingContent()
+    }
+}
+
+private extension Scene {
+    /// Keeps the window at the size of what is in it, where the system can.
+    func fittingContent() -> some Scene {
+        if #available(macOS 13, *) {
+            return windowResizability(.contentSize)
+        } else {
+            return self
+        }
     }
 }
 
