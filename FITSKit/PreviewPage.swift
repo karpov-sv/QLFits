@@ -57,13 +57,28 @@ public struct PreviewPage {
         let headers = file.hdus.prefix(2).map(\.header)
         let found = wanted.compactMap { title, keys -> String? in
             for header in headers {
-                if let value = keys.lazy.compactMap(header.string).first {
-                    return "<span><b>\(title)</b> \(escapeHTML(value))\(title == "Exposure" ? " s" : "")</span>"
+                if let (key, value) = keys.lazy.compactMap({ key in header.string(key).map { (key, $0) } }).first {
+                    let unit = title == "Exposure" ? " " + Self.timeUnit(header.cards.first { $0.key == key }?.comment ?? "") : ""
+                    return "<span><b>\(title)</b> \(escapeHTML(value))\(unit)</span>"
                 }
             }
             return nil
         }
         return found.isEmpty ? "" : "<p class=\"facts\">\(found.joined(separator: " "))</p>"
+    }
+
+    /// Of an exposure, by the comment of its record: in brackets, as the standard has it, or in words. Seconds if it does not tell.
+    static func timeUnit(_ comment: String) -> String {
+        let units = ["s": ["s", "sec", "second", "seconds"], "ms": ["ms", "millisecond", "milliseconds"], "min": ["min", "minute", "minutes"],
+                     "h": ["h", "hr", "hour", "hours"], "d": ["d", "day", "days"]]
+        let text = comment.lowercased()
+        if let start = text.firstIndex(of: "["), let end = text[start...].firstIndex(of: "]") {
+            let name = text[text.index(after: start)..<end].trimmingCharacters(in: .whitespaces)
+            if let unit = units.first(where: { $0.value.contains(name) }) { return unit.key }
+        }
+        // Short ones may mean anything there
+        let words = text.split { !$0.isLetter }.map(String.init).filter { $0.count > 2 && $0 != "min" }
+        return words.lazy.compactMap { word in units.first { $0.value.contains(word) }?.key }.first ?? "s"
     }
 
     private func section(_ file: FITSFile, _ hdu: FITSHDU, images: inout Int, pixelBudget: inout Int, limitHeader: Bool) -> String {

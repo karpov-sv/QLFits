@@ -439,6 +439,15 @@ final class Tests: XCTestCase {
         XCTAssertTrue(html.contains("hdu0.png"))
     }
 
+    func testExposureUnits() throws {
+        for (comment, unit) in ["Observation: Exposure Minutes": "min", "[d] time on source": "d", "[s] Exposure time": "s", "[ms]": "ms", "exposure time in hours": "h",
+                                "Exposure time (sec)": "s", "min of all the exposures": "s", "[1x1] days": "d", "": "s"] {
+            XCTAssertEqual(PreviewPage.timeUnit(comment), unit, comment)
+        }
+        let url = try write { self.image($0, [4, 4], (0..<16).map(Double.init), ["EXPOSURE= 60.0 / Observation: Exposure Minutes"], &$1) }
+        XCTAssertTrue(page(url).contains("<b>Exposure</b> 60.0 min<"))
+    }
+
     func testLongStrings() throws {
         let url = try write {
             self.image($0, [4, 4], (0..<16).map(Double.init), ["LONGKEY = 'It''s a &' / first", "CONTINUE  'don''t / stop &' / second", "CONTINUE  'end'", "AFTER   = 'R&'", "OTHER   = 1"], &$1)
