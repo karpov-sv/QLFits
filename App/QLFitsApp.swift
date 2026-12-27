@@ -68,7 +68,7 @@ struct SettingsView: View {
             Divider()
             Text("When a preview opens").font(.headline)
             Form {
-                Picker("Dragging over images:", selection: $drag) {
+                Picker("Dragging:", selection: $drag) {
                     Text("Zooms").tag(DragMode.zoom)
                     Text("Pans").tag(DragMode.pan)
                 }

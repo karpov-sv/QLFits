@@ -31,9 +31,11 @@ struct GraphData: Encodable {
     /// Of the wavelengths, for graphs where spectral lines make sense.
     let unit: String?
     let vacuum: Bool
+    let drag: String
     let series: [Series]
 
-    init(_ graph: Graph, maxPoints: Int = maxPoints) {
+    init(_ graph: Graph, maxPoints: Int = maxPoints, drag: DragMode = .zoom) {
+        self.drag = drag.rawValue
         let plot = graph.plot
         frame = [graph.frame.minX, graph.frame.minY, graph.frame.width, graph.frame.height].map(Double.init)
         range = [graph.xRange.lowerBound, graph.xRange.upperBound, graph.yRange.lowerBound, graph.yRange.upperBound]

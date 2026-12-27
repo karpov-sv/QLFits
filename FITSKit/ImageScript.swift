@@ -150,18 +150,7 @@ extension PreviewPage {
           return b;
         }
         function label(text) { var s = document.createElement('span'); s.textContent = text; bar.appendChild(s); }
-        function choice(title, names, current, action) {
-          label(title);
-          var all = names.map(function (pair) {
-            var b = button(pair[1], function () { action(pair[0]); select(pair[0]); });
-            b.value = pair[0];
-            return b;
-          });
-          function select(name) { all.forEach(function (b) { b.classList.toggle('on', b.value === name); }); }
-          select(current);
-          return select;
-        }
-        var selectCuts = choice('Cuts:', [['zscale', 'zscale'], ['percentile', '99%'], ['minmax', 'Full']], data.interval, function (name) { preset = name; cuts = automatic(); paint(); });
+        var selectCuts = choice(bar, 'Cuts:', [['zscale', 'zscale'], ['percentile', '99%'], ['minmax', 'Full']], data.interval, function (name) { preset = name; cuts = automatic(); paint(); });
         var localButton = button('Local', function () {
           setLocal(!local);
           if (local) { preset = preset || data.interval; cuts = automatic(); } else preset = null;
@@ -190,7 +179,7 @@ extension PreviewPage {
           if (local) cuts = automatic();
           if (local) paint(); else show();
         }
-        var selectStretch = choice('Stretch:', [['linear', 'Linear'], ['sqrt', 'Sqrt'], ['asinh', 'Asinh'], ['log', 'Log']], stretch, function (name) { stretch = name; paint(); });
+        var selectStretch = choice(bar, 'Stretch:', [['linear', 'Linear'], ['sqrt', 'Sqrt'], ['asinh', 'Asinh'], ['log', 'Log']], stretch, function (name) { stretch = name; paint(); });
         label('');
         var invert = button('Invert', function (b) { inverted = !inverted; b.classList.toggle('on', inverted); paint(); });
         invert.classList.toggle('on', inverted);
@@ -220,8 +209,7 @@ extension PreviewPage {
           arrows.title = 'Arrows to the north and the east';
           arrows.classList.toggle('on', compass);
         }
-        choice('Drag:', [['zoom', 'Zoom'], ['pan', 'Pan']], data.drag, function (name) { pans = name === 'pan'; frame.style.cursor = pans ? 'grab' : ''; });
-        frame.style.cursor = pans ? 'grab' : '';
+        dragChoice(bar, data.drag, frame, function (on) { pans = on; });
         var reset = button('Reset', function () {
           view = full.slice(); setLocal(data.local);
           preset = data.interval; cuts = automatic(); stretch = data.stretch; inverted = data.inverted;
@@ -236,7 +224,7 @@ extension PreviewPage {
         chart.setAttribute('viewBox', '0 0 240 36');
         tools.appendChild(chart);
         readout.className = 'readout';
-        readout.textContent = 'drag or pinch over the image to zoom, or the bars on the left to change the cuts';
+        readout.textContent = (pans ? 'drag over the image to move it, pinch' : 'drag or pinch over the image') + ' to zoom, or the bars on the left to change the cuts';
         tools.appendChild(readout);
         box.insertBefore(bar, frame);
         box.insertBefore(maps, frame);

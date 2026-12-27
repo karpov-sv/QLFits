@@ -43,6 +43,30 @@ extension PreviewPage {
         return result;
       }
 
+      // Buttons to choose one of a few things. Returns a function to show another one as chosen
+      function choice(bar, title, names, current, action) {
+        var label = document.createElement('span');
+        label.textContent = title;
+        bar.appendChild(label);
+        var all = names.map(function (pair) {
+          var b = document.createElement('button');
+          b.value = pair[0]; b.textContent = pair[1];
+          b.addEventListener('click', function () { action(pair[0]); select(pair[0]); });
+          bar.appendChild(b);
+          return b;
+        });
+        function select(name) { all.forEach(function (b) { b.classList.toggle('on', b.value === name); }); }
+        select(current);
+        return select;
+      }
+
+      // What dragging over an image or a graph does
+      function dragChoice(bar, current, element, changed) {
+        function choose(name) { changed(name === 'pan'); element.style.cursor = name === 'pan' ? 'grab' : ''; }
+        choice(bar, 'Drag:', [['zoom', 'Zoom'], ['pan', 'Pan']], current, choose);
+        choose(current);
+      }
+
       // Buttons for the groups of spectral lines, added to a bar, and another bar to shift them.
       // One pixel is given as a part of the wavelength, and `changed` is called when the lines are to be drawn anew
       function lineControls(bar, unit, vacuum, pixel, changed) {
@@ -131,7 +155,7 @@ extension PreviewPage {
         if (!data || !svg) return;
         var fx = data.frame[0], fy = data.frame[1], fw = data.frame[2], fh = data.frame[3];
         var picture = svg.querySelector('.drawing').innerHTML, drawing = svg.querySelector('.drawing'), overlay = svg.querySelector('.overlay');
-        var view = data.range.slice(), start = null, lines = null;
+        var view = data.range.slice(), start = null, lines = null, pans = false, isBox = false;
 
         var bar = document.createElement('div');
         bar.className = 'bar';
@@ -147,11 +171,12 @@ extension PreviewPage {
         if (data.unit && UNITS[data.unit]) {
           lines = lineControls(bar, data.unit, data.vacuum, function () { return (view[1] - view[0]) / fw / ((view[0] + view[1]) / 2); }, function () { mark(); });
         }
+        dragChoice(bar, data.drag, svg, function (on) { pans = on; });
         var reset = button('Reset zoom', function () { zoom(data.range.slice()); });
         reset.hidden = true;
         var readout = document.createElement('span');
         readout.className = 'readout';
-        readout.textContent = 'drag to zoom';
+        readout.textContent = pans ? 'drag to move, pinch to zoom' : 'drag or pinch to zoom';
         bar.appendChild(readout);
         box.insertBefore(bar, svg);
         if (lines) box.insertBefore(lines.shifter, svg);
@@ -170,6 +195,7 @@ extension PreviewPage {
           view = range;
           var full = view.every(function (v, i) { return v === data.range[i]; });
           reset.hidden = full;
+          if (full) isBox = false;
           drawing.innerHTML = full ? picture : draw();
           mark();
         }
@@ -281,7 +307,9 @@ extension PreviewPage {
         svg.addEventListener('mousedown', function (event) {
           var p = position(event);
           if (event.button !== 0 || !within(p)) return;
-          start = p;
+          // Shift is for the other of the two
+          start = {x: p.x, y: p.y, pan: pans !== event.shiftKey, view: view.slice()};
+          if (start.pan) svg.style.cursor = 'grabbing';
           event.preventDefault();
         });
         window.addEventListener('mousemove', function (event) {
@@ -291,8 +319,10 @@ extension PreviewPage {
             else { show(cursor, false); show(dot, false); }
             return;
           }
+          show(cursor, false); show(dot, false);
+          if (start.pan) { pan(p); return; }
           var r = area(p);
-          show(cursor, false); show(dot, false); show(selection, true);
+          show(selection, true);
           selection.setAttribute('x', r.x0); selection.setAttribute('width', r.x1 - r.x0);
           selection.setAttribute('y', r.y0); selection.setAttribute('height', r.y1 - r.y0);
           readout.textContent = xAt(r.x0).toPrecision(6) + ' – ' + xAt(r.x1).toPrecision(6);
@@ -305,27 +335,81 @@ extension PreviewPage {
         }
         window.addEventListener('mouseup', function (event) {
           if (!start) return;
-          var r = area(position(event));
+          var isPan = start.pan, r = area(position(event));
           start = null;
+          svg.style.cursor = pans ? 'grab' : '';
           show(selection, false);
-          if (r.x1 - r.x0 < 4) return;
-          var x0 = xAt(r.x0), x1 = xAt(r.x1), low = Infinity, high = -Infinity, count = 0;
+          if (isPan || r.x1 - r.x0 < 4) return;
+          var x0 = xAt(r.x0), x1 = xAt(r.x1), range = heights(x0, x1);
+          if (!range) { readout.textContent = 'no more detail there'; return; }
+          isBox = !r.flat;
+          if (isBox) {
+            var a = yAt(r.y0), b = yAt(r.y1);
+            range = [Math.min(a, b), Math.max(a, b)];
+          }
+          zoom([x0, x1, range[0], range[1]]);
+        });
+
+        // The range of the values between two places, or null if there are too few of them
+        function heights(x0, x1) {
+          var low = Infinity, high = -Infinity, count = 0;
           data.series.forEach(function (s) {
             if (s.flagged) return;
             for (var i = 0; i < s.x.length; i++) if (s.y[i] !== null && s.x[i] >= x0 && s.x[i] <= x1) {
               count++; low = Math.min(low, s.y[i]); high = Math.max(high, s.y[i]);
             }
           });
-          if (count < 3) { readout.textContent = 'no more detail there'; return; }
-          if (!r.flat) {
-            var a = yAt(r.y0), b = yAt(r.y1);
-            low = Math.min(a, b); high = Math.max(a, b);
-          } else {
-            var margin = (high - low) * 0.05 || Math.abs(high) * 0.1 || 1;
-            low -= margin; high += margin;
-          }
-          zoom([x0, x1, low, high]);
+          if (count < 3) return null;
+          var margin = (high - low) * 0.05 || Math.abs(high) * 0.1 || 1;
+          return [low - margin, high + margin];
+        }
+
+        // Drawing as often as the screen can show it
+        var next = null;
+        function later(range) {
+          if (!next) requestAnimationFrame(function () { var range = next; next = null; if (range) zoom(range); });
+          next = range;
+        }
+        function clamp(value, low, high) { return Math.max(low, Math.min(high, value)); }
+
+        // Along the axis up to its ends, and also up and down if the drag goes clearly there
+        function pan(p) {
+          var from = start.view, all = data.range, w = from[1] - from[0], h = from[3] - from[2];
+          if (from.join() === all.join()) return;
+          var x = clamp(from[0] - (p.x - start.x) / fw * w, all[0], all[1] - w), dy = p.y - start.y;
+          dy = Math.sign(dy) * Math.max(0, Math.abs(dy) - 25);
+          if (dy) isBox = true;
+          // The middle stays where there may be something
+          var middle = clamp((from[2] + from[3]) / 2 + (data.inverted ? -dy : dy) / fh * h, Math.min(all[2], from[2]), Math.max(all[3], from[3]));
+          later([x, x + w, dy ? middle - h / 2 : from[2], dy ? middle + h / 2 : from[3]]);
+        }
+
+        // Pinching, which WebKit offers to the page first. It is along the axis, and the height follows the points in sight,
+        // unless it was chosen by hand
+        var pinch = null;
+        function onGesture(name, action) {
+          svg.addEventListener(name, function (event) { event.preventDefault(); action(event); }, {passive: false});
+        }
+        onGesture('gesturestart', function (event) {
+          start = null;
+          show(selection, false); show(cursor, false); show(dot, false);
+          pinch = {at: clamp((position(event).x - fx) / fw, 0, 1), view: view.slice()};
         });
+        onGesture('gesturechange', function (event) {
+          if (!pinch || !(event.scale > 0)) return;
+          var from = pinch.view, all = data.range, w = (from[1] - from[0]) / event.scale;
+          if (w >= all[1] - all[0]) { later(all.slice()); return; }
+          var x = clamp(from[0] + pinch.at * (from[1] - from[0] - w), all[0], all[1] - w), range = heights(x, x + w);
+          if (!range) return;
+          if (isBox) range = [from[2], from[3]];
+          else {
+            // Spikes left out of the whole graph are not to spoil its parts either, unless they are all there is
+            var low = Math.max(range[0], Math.min(all[2], from[2])), high = Math.min(range[1], Math.max(all[3], from[3]));
+            if (low < high) range = [low, high];
+          }
+          later([x, x + w, range[0], range[1]]);
+        });
+        onGesture('gestureend', function () { pinch = null; });
         svg.addEventListener('dblclick', function (event) { event.preventDefault(); zoom(data.range.slice()); });
       }
 

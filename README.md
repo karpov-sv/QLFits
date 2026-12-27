@@ -20,7 +20,7 @@ This is a rewrite of [QLFits](https://github.com/onekiloparsec/QLFits) by Cédri
 - X-ray (PHA) spectra, and light curves
 - Columns and first rows of tables
 
-Graphs show the values under the cursor. Drag to zoom, sideways for a range in wavelength or diagonally for a box, and double-click to return. Buttons above toggle the grid and the markers of common spectral lines, by groups or all at once, which may be shifted by a velocity or a redshift. Their wavelengths are those in vacuum if the file is known to use it, as SDSS does, and in air otherwise.
+Graphs show the values under the cursor. Drag to zoom, sideways for a range in wavelength or diagonally for a box, or pinch, and double-click to return. To move around, switch dragging to **Pan**, or hold Shift. Buttons above toggle the grid and the markers of common spectral lines, by groups or all at once, which may be shifted by a velocity or a redshift. Their wavelengths are those in vacuum if the file is known to use it, as SDSS does, and in air otherwise.
 
 Spectra break where values are undefined.
 
@@ -28,7 +28,7 @@ Images have controls above them:
 
 - **Cuts and stretch**: drag the edges of the range on the histogram to change the contrast, or its middle for the brightness. **Local** makes the automatic cuts follow the part of the image in sight, and turning it off keeps them. Pixels out of the `DATASEC` of the header are not taken into account for the automatic cuts.
 - **Colours**: grey, heat, and Viridis, Inferno, Magma, Plasma, Cividis, Cool, Blues and Coolwarm of matplotlib, any of them also inverted.
-- **Zoom and pan**: drag or pinch over the image to zoom, and double-click to return. To move around, switch dragging to **Pan**, or hold Shift. Pinching outside of the image zooms the whole page.
+- **Zoom and pan**: drag or pinch over the image to zoom, and double-click to return. To move around, switch dragging to **Pan**, or hold Shift. Pinching outside of images and graphs zooms the whole page.
 - **Coordinates**: the position, the value and the sky coordinates of the pixel under the cursor, pixel and sky grids, and arrows to the north and the east.
 - **Two-dimensional spectra**: the wavelength under the cursor, and the same markers of spectral lines as for graphs, if the header has the wavelengths.
 - **Cubes**: a slider for the planes, up to 200 evenly spread ones if there are more.

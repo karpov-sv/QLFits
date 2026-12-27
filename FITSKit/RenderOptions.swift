@@ -1,6 +1,6 @@
 import Foundation
 
-/// What dragging over an image does.
+/// What dragging over an image or a graph does.
 public enum DragMode: String, CaseIterable {
     case zoom, pan
 }
@@ -27,7 +27,7 @@ public struct RenderOptions {
     public var stretch = DisplayStretch.linear
     public var inverted = false
     public var colours = Colormap.grey
-    /// The rest is only how the controls of images are at first.
+    /// The rest is only how the controls are at first.
     public var localCuts = false
     public var pixelGrid = false
     public var skyGrid = false
