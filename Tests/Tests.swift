@@ -745,6 +745,22 @@ final class Tests: XCTestCase {
         try checkDamaged(some.url, some.data)
     }
 
+    func testDamagedNumbers() throws {
+        // Made by hand: days near the ends of 64-bit integers, lengths of levels that overflow when added, and an old timestamp of the least number
+        let days = try binary("days.parquet", "UEFSMRYAFkAWQCwWCBYAFgYWBgAA/////////3+UBfX/////fwAAAAAAAACAAAAAAAAAAAAWAhksSAFzFgIAFgQmABgBYSYMABYIGRwZHCYIHBYEGRYAGRgBYRYAFggWYhZiJggAABZiFggAADgAAABQQVIx")
+        XCTAssertTrue(try cells(days.url, rows: [0, 1, 2, 3]).contains { $0.hasSuffix("- | - | - | 1970-01-01") })
+        let levels = try binary("levels.parquet", "UEFSMRYGFhAWEFwWAhYAFgIWABb+//////////8BFv7//////////wESAAAFAAAAAAAAABYCGSxIAXMWAgAWBCYAGAFhABYCGRwZHCYIHBYEGRYAGRgBYRYAFgIWYBZgJggAABZgFgIAADYAAABQQVIx")
+        XCTAssertThrowsError(try FITSFile(url: levels.url))
+        let old = try binary("old.parquet", "UEFSMRYAFhgWGCwWAhYAFgYWBgAAAAAAAAAAAICMPSUAFgIZLEgBcxYCABYGJgAYAWEAFgIZHBkcJggcFgYZFgAZGAFhFgAWAhY6FjomCAAAFjoWAgAANgAAAFBBUjE=")
+        XCTAssertNoThrow(try FITSFile(url: old.url))
+
+        let stream = "<STREAM encoding='base64'>AAAAAAAAAAA=</STREAM>"
+        for inside in ["datatype='bit' arraysize='-5'/><DATA><BINARY>\(stream)</BINARY></DATA>",
+                       "datatype='int'/><DATA><FIELD name='b' datatype='int'/><BINARY>\(stream)</BINARY></DATA>"] {
+            XCTAssertThrowsError(try other("f.vot", "<VOTABLE><RESOURCE><TABLE><FIELD name='a' \(inside)</TABLE></RESOURCE></VOTABLE>"), inside)
+        }
+    }
+
     func testAvro() throws {
         // Written by fastavro, by deflate
         let alerts = try binary("alerts.avro", "T2JqAQQUYXZyby5jb2RlYw5kZWZsYXRlFmF2cm8uc2NoZW1hgg97InR5cGUiOiAicmVjb3JkIiwgIm5hbWUiOiAiYS5iLmFsZXJ0IiwgImZpZWxkcyI6IFt7ImRvYyI6ICJUaGUgaWRlbnRpZmllciIsICJuYW1lIjogImlkIiwgInR5cGUiOiAibG9uZyJ9LCB7Im5hbWUiOiAiY2FuZGlkYXRlIiwgInR5cGUiOiB7InR5cGUiOiAicmVjb3JkIiwgIm5hbWUiOiAiYS5iLmRldCIsICJmaWVsZHMiOiBbeyJuYW1lIjogImpkIiwgInR5cGUiOiAiZG91YmxlIn0sIHsibmFtZSI6ICJtYWdwc2YiLCAidHlwZSI6IFsibnVsbCIsICJmbG9hdCJdfSwgeyJuYW1lIjogImZpZCIsICJ0eXBlIjogImludCJ9XX19LCB7Im5hbWUiOiAicHJ2X2NhbmRpZGF0ZXMiLCAidHlwZSI6IFsibnVsbCIsIHsidHlwZSI6ICJhcnJheSIsICJpdGVtcyI6ICJhLmIuZGV0In1dfSwgeyJuYW1lIjogIm5hbWUiLCAidHlwZSI6IFsibnVsbCIsICJzdHJpbmciXX0sIHsibmFtZSI6ICJnb29kIiwgInR5cGUiOiAiYm9vbGVhbiJ9LCB7Im5hbWUiOiAiYmFuZCIsICJ0eXBlIjogeyJ0eXBlIjogImVudW0iLCAibmFtZSI6ICJhLmIuZSIsICJzeW1ib2xzIjogWyJnIiwgInIiXX19LCB7Im5hbWUiOiAid2hlbiIsICJ0eXBlIjogeyJsb2dpY2FsVHlwZSI6ICJ0aW1lc3RhbXAtbWlsbGlzIiwgInR5cGUiOiAibG9uZyJ9fSwgeyJuYW1lIjogImNvc3QiLCAidHlwZSI6IHsibG9naWNhbFR5cGUiOiAiZGVjaW1hbCIsICJwcmVjaXNpb24iOiA5LCAic2NhbGUiOiAyLCAidHlwZSI6ICJieXRlcyJ9fSwgeyJuYW1lIjogIm0iLCAidHlwZSI6IHsidHlwZSI6ICJtYXAiLCAidmFsdWVzIjogImZsb2F0In19LCB7Im5hbWUiOiAiYW55IiwgInR5cGUiOiBbIm51bGwiLCAiaW50IiwgInN0cmluZyJdfSwgeyJuYW1lIjogImhhc2giLCAidHlwZSI6IHsidHlwZSI6ICJmaXhlZCIsICJuYW1lIjogImEuYi5mIiwgInNpemUiOiAyfX0sIHsibmFtZSI6ICJjdXQiLCAidHlwZSI6IFsibnVsbCIsICJieXRlcyJdfV19ADAxMjM0NTY3ODlhYmNkZWYErgTt2DFLxDAUB/D0mVH8DA93Ue9maStWCOhx0A7ltmhbuKGttDmwW1FHB0dHV7+As+AmfhdXN02uHrckyIHj+0HaPEr+POgS3k3/y2NL2wEw9hAC8KH+8nX9GMJQ8YBxBvzt2YO7l4/3zwJuOVwz9upDpz8HDHa8b+hnsTifnkWIR2iR4D5e1lVRN2WLqsZTkcTYKlllsslsBxCPRTIVqTVvbzzSebJpZIeZVBJVd5XbU9YmYSpidPRn8qpFeZE3WBer5HmZV+28rlp33qEjb/xXN468kbO/jUVpEk1OnP9j8zwTRgghhBBC/o25a/u9uVDrpR+B2T8xQgghhBBCiMXW8No1w+z7cDnKHubVfHHAOChd/wARhZwwMTIzNDU2Nzg5YWJjZGVm")

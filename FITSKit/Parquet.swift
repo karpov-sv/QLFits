@@ -354,7 +354,7 @@ struct Parquet {
                 let slice = Array(values.slice(i))
                 guard slice.count == 12 else { return [] }
                 let nanoseconds = Int64(bitPattern: slice[..<8].reversed().reduce(UInt64(0)) { $0 << 8 | UInt64($1) }), seconds = nanoseconds.dividedFloor(by: 1_000_000_000), day = slice[8...].reversed().reduce(Int64(0)) { $0 << 8 | Int64($1) }
-                return Array(time((day - 2_440_588) * 86400 + seconds, nanoseconds - seconds * 1_000_000_000).utf8)
+                return Array(time((day - 2_440_588) * 86400 + seconds, nanoseconds &- seconds &* 1_000_000_000).utf8)
             }
         }
 
@@ -369,9 +369,10 @@ struct Parquet {
             return text
         }
 
-        /// Of days since 1970.
+        /// Of days since 1970. Nothing for those that cannot be real.
         private static func date(_ days: Int) -> String {
-            let shifted = days &+ 719_468, era = shifted.dividedFloor(by: 146_097), day = shifted - era * 146_097
+            guard days.magnitude < 1 << 40 else { return "" }
+            let shifted = days + 719_468, era = shifted.dividedFloor(by: 146_097), day = shifted - era * 146_097
             let year = (day - day / 1460 + day / 36524 - day / 146_096) / 365, rest = day - (365 * year + year / 4 - year / 100)
             let part = (5 * rest + 2) / 153, month = part < 10 ? part + 3 : part - 9
             return String(format: "%04d-%02d-%02d", year + era * 400 + (month <= 2 ? 1 : 0), month, rest - (153 * part + 2) / 5 + 1)
