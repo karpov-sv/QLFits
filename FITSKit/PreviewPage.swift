@@ -40,7 +40,6 @@ public struct PreviewPage {
             out += "<p class=\"problem\">The file is damaged or incomplete: \(escapeHTML(problem))</p>"
         }
         var images = 0, pixelBudget = options.interactivePixels
-        if file.isCut { out += "<p class=\"note\">This is a large file, and only the start of it is shown.</p>" }
         let hasPictures = file.hdus.contains(where: \.hasData)
         // What was made up is not shown
         for hdu in file.hdus where !file.isConverted || hdu.index > 0 { out += section(file, hdu, images: &images, pixelBudget: &pixelBudget, limitHeader: hasPictures) }
@@ -103,20 +102,21 @@ public struct PreviewPage {
                 }
             }
         case .table(let rows, let columns):
-            // The last table is the one that was not read to its end
-            let count = file.isCut && hdu.index == file.hduCount - 1 ? "more than \(rows)" : "\(rows)"
-            kind = "Table \(count) rows × \(columns.count) columns"
+            let original = file.original(hdu), isCut = original?.isCut == true, hidden = original?.hiddenColumns ?? 0
+            let count = original?.totalRows.map(String.init) ?? (isCut ? "more than \(rows)" : "\(rows)")
+            kind = "Table \(count) rows × \(columns.count + hidden) columns"
             if let plot = file.plot(for: hdu) {
-                kind = "\(plot.kind), table of \(count) rows × \(columns.count) columns"
+                kind = "\(plot.kind), table of \(count) rows × \(columns.count + hidden) columns"
                 (content, notes) = graph(plot)
             }
+            if isCut { notes.append("only the first \(rows) rows are read, as the table is large") }
             content += notes.isEmpty ? "" : note(notes)
             notes = []
-            content += table(file, hdu, rows: rows, columns: columns)
+            content += table(file, hdu, rows: rows, columns: columns, hidden: hidden)
         }
 
         if file.isConverted {
-            return "<section><h2><b>\(escapeHTML(file.tableName(hdu) ?? ""))</b> <span class=\"kind\">\(kind)</span></h2>\n\(content)</section>"
+            return "<section><h2><b>\(escapeHTML(file.original(hdu)?.name ?? ""))</b> <span class=\"kind\">\(kind)</span></h2>\n\(content)</section>"
         }
 
         let isOpen = options.expandHeaders || content.isEmpty
@@ -225,7 +225,7 @@ public struct PreviewPage {
         return (planes, titles)
     }
 
-    private func table(_ file: FITSFile, _ hdu: FITSHDU, rows: Int, columns: [FITSColumn]) -> String {
+    private func table(_ file: FITSFile, _ hdu: FITSHDU, rows: Int, columns: [FITSColumn], hidden: Int) -> String {
         let shownRows = min(rows, file.isConverted ? 20 : 5), shownColumns = columns.prefix(200)
         let hasComments = shownColumns.contains { $0.comment?.isEmpty == false }
         // There is no header to look at instead
@@ -240,7 +240,8 @@ public struct PreviewPage {
                 + "<td>\(escapeHTML(column.unit ?? ""))\(hasComments ? "<td class=\"comment\"><div title=\"\(escapeHTML(column.comment ?? ""))\">\(escapeHTML(column.comment ?? ""))</div>" : "")\(cells.joined())</tr>"
         }
         out += "</table></div>"
-        if columns.count > shownColumns.count { out += note(["\(columns.count - shownColumns.count) more columns"]) }
+        let more = columns.count + hidden - shownColumns.count
+        if more > 0 { out += note(["\(more) more columns"]) }
         return out + "</details>"
     }
 

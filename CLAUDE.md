@@ -2,7 +2,7 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-QLFits 4 is a macOS 12+ app with sandboxed QuickLook preview and thumbnail extensions for FITS files and VOTables, in Swift. It replaces the QLFits 3 `.qlgenerator` plugin, which is in the git history up to `df6cf8b`.
+QLFits 4 is a macOS 12+ app with sandboxed QuickLook preview and thumbnail extensions for FITS, VOTable, Parquet and Avro files, in Swift. It replaces the QLFits 3 `.qlgenerator` plugin, which is in the git history up to `df6cf8b`.
 
 ## Commands
 
@@ -35,7 +35,7 @@ curl -fL -o Samples/spec-0266-51602-0155.fits "https://data.sdss.org/sas/dr17/sd
 - `Vendor/cfitsio`: CFITSIO sources, built as a static library. The only change is in `ffgttb` of `getkey.c`, where three errors were compared and not assigned (`return(*status == BAD_NAXES)`): to be made again after an update, unless it has it. Swift sees only the short function names (`ffgpxvll`, not `fits_read_pixll`), the long ones being macros. Always pass a real `anynul` pointer: CFITSIO crashes on NaN pixels without it.
 - `FITSKit`: everything that matters, shared by the extensions, the app and `fitsrender`.
   - `FITSFile` reads headers and data. Images are read in strips and averaged down, so memory does not depend on their size.
-  - `OtherFormats.swift` and `VOTable.swift` read VOTables into `NewTable`s, which become a FITS file in the memory of CFITSIO (`NewTable.swift`), so the rest works as for any other. `FITSFile.isConverted` tells it, for the page to hide the made-up HDUs and headers; names, types and units come from the original. They are from the companion project `../FView`, with changes: a limit for the size (`isCut`), checks against malformed files, and no macOS 13 calls. A new format only has to fill `NewColumn`s. Nothing read from a file may be trusted there: a wrong count is a crash in Swift.
+  - `OtherFormats.swift` reads VOTables, Parquet and Avro (`VOTable.swift`, `Parquet.swift`, `Avro.swift`, `Decompression.swift`) into `NewTable`s, which become a FITS file in the memory of CFITSIO (`NewTable.swift`), so the rest works as for any other. `FITSFile.isConverted` tells it, for the page to hide the made-up HDUs and headers; names, types and units come from the original. The readers are from the companion project `../FView`, with changes: only the first rows of large files are read (`isCut`), more checks against malformed files, no folders of files, and no macOS 13 calls. A new format only has to fill `NewColumn`s. Nothing read from a file may be trusted there: a wrong count is a crash in Swift.
   - `Plot.swift` decides whether an HDU is a spectrum, X-ray spectrum or light curve, from column names or the image axes. `SpectralAxis.swift` has the wavelength solutions (linear, log, SDSS `COEFF0`, IRAF multispec). New formats go here, with a test writing a synthetic file.
   - `Graph` lays a `Plot` out, choosing a range that ignores spikes and noisy ends but keeps emission lines, and outputs it as SVG or Core Graphics.
   - `PreviewPage` makes the HTML. It has to be complete without JavaScript: folding uses `<details>`, graphs are ready-made SVG.

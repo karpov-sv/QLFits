@@ -10,6 +10,14 @@ struct NewTable {
     var columns: [NewColumn]
     /// What was not as expected.
     var problem: String?
+    /// Whether only the first rows were read, and how many there are, if it is known.
+    var isCut = false
+    var totalRows: Int?
+    /// Columns that there was no place for.
+    var hiddenColumns = 0
+
+    /// CFITSIO has no more of them in a table.
+    static let mostColumns = 999
 }
 
 final class NewColumn {
@@ -18,7 +26,7 @@ final class NewColumn {
     /// All the cells of a column take as much as the longest one, and only the start of a text is shown.
     private static let longestText = 200
     /// Of a list of them, which takes only as much place as it needs.
-    private static let longestTexts = 28_000
+    private static let longestTexts = 200
 
     let name: String
     let unit: String?
@@ -105,6 +113,9 @@ final class NewColumn {
         case .text, .bytes: ends.append(text.count)
         }
     }
+
+    /// Once they are not needed any more.
+    func removeValues() { (integers, reals, text, ends) = ([], [], [], []) }
 
     // MARK: Writing
 

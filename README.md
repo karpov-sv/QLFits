@@ -1,6 +1,6 @@
 # QLFits 4
 
-QuickLook previews and thumbnails of FITS files and VOTables for macOS 12 and later: select a file in the Finder and press space.
+QuickLook previews and thumbnails of FITS files, and of tables in VOTable, Parquet and Avro files, for macOS 12 and later: select a file in the Finder and press space.
 
 This is a rewrite of [QLFits](https://github.com/onekiloparsec/QLFits) by Cédric Foellmi, whose QuickLook plugin no longer loads on current versions of macOS.
 
@@ -19,7 +19,7 @@ This is a rewrite of [QLFits](https://github.com/onekiloparsec/QLFits) by Cédri
   - two-dimensional spectra, shown as images
 - X-ray (PHA) spectra, and light curves
 - Columns and first rows of tables
-- VOTables, with the descriptions of their columns, and the same spectra and light curves
+- VOTable, Parquet and Avro files, with the descriptions of their columns, and the same spectra and light curves
 
 Graphs show the values under the cursor. Drag to zoom, sideways for a range in wavelength or diagonally for a box, or pinch, and double-click to return. To move around, switch dragging to **Pan**, or hold Shift. Buttons above toggle the grid and the markers of common spectral lines, by groups or all at once, which may be shifted by a velocity or a redshift. Their wavelengths are those in vacuum if the file is known to use it, as SDSS does, and in air otherwise.
 
@@ -36,9 +36,9 @@ Images have controls above them:
 
 Large images are reduced by averaging, and in files of many only the first ones have the controls.
 
-Only the first 64 MB of a VOTable are read. Those that keep their data in another file or in FITS cannot be shown.
+Of large tables only the first rows are read: 64 MB of a VOTable, or about three million values of a Parquet or Avro file. VOTables that keep their data in another file or in FITS, Avro files without their schema, and Parquet files compressed by LZO cannot be shown.
 
-Extensions: fits, fit, fts, ft, fz, mt, imfits, imfit, uvfits, uvfit, pha, rmf, arf, rsp, pi, lc, evt, att, orb, and vot, votable. Gzipped files (`.fits.gz`) are usually not recognised, as macOS takes them for plain gzip archives.
+Extensions: fits, fit, fts, ft, fz, mt, imfits, imfit, uvfits, uvfit, pha, rmf, arf, rsp, pi, lc, evt, att, orb, and vot, votable, parquet, parq, pq, avro. Gzipped files (`.fits.gz`) are usually not recognised, as macOS takes them for plain gzip archives.
 
 ## Installation
 

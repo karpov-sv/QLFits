@@ -111,8 +111,6 @@ public final class FITSFile {
     /// Of a file of another format. The HDUs and their headers are then made up, the first one being empty.
     private let tables: [NewTable]?
     var isConverted: Bool { tables != nil }
-    /// Whether only the start of such a file was read.
-    let isCut: Bool
     /// The HDUs read, which may be fewer than `hduCount`.
     public private(set) var hdus: [FITSHDU] = []
     public private(set) var hduCount = 0
@@ -122,10 +120,10 @@ public final class FITSFile {
     public init(url: URL, maxHDUs: Int = .max) throws {
         self.url = url
         var status: Int32 = 0
-        let other = try readOtherFormat(url)
-        (tables, isCut) = (other?.tables, other?.isCut ?? false)
+        tables = try readOtherFormat(url)
         if let tables = tables {
             fptr = try makeFITS(tables)
+            for table in tables { table.columns.forEach { $0.removeValues() } }
             problem = tables.lazy.compactMap(\.problem).first
         } else {
             // Unlike ffopen, this takes the path literally, with no [filter] syntax in it
@@ -222,8 +220,8 @@ public final class FITSFile {
         return FITSHDU(index: index, header: header, content: .table(rows: Int(rows), columns: columns))
     }
 
-    /// The name of a table of another format.
-    func tableName(_ hdu: FITSHDU) -> String? { hdu.index > 0 ? tables?[hdu.index - 1].name : nil }
+    /// What it was made of, without the values, for a file of another format.
+    func original(_ hdu: FITSHDU) -> NewTable? { hdu.index > 0 ? tables?[hdu.index - 1] : nil }
 
     // MARK: Data
 
@@ -266,7 +264,10 @@ public final class FITSFile {
         }
         guard (try? select(hdu)) != nil else { return "" }
         var status: Int32 = 0
-        let capacity = max(Int(FLEN_VALUE), isText ? column.repeatCount : 0) + 1
+        // CFITSIO writes all of the text, however long it is, and has a place for this much itself
+        let length = isText ? (try? cellLength(column, of: hdu, row: row)) ?? .max : 0
+        guard length < 28_800 else { return "" }
+        let capacity = max(Int(FLEN_VALUE), length) + 1
         let text = cString(capacity) { buffer in
             var pointer: UnsafeMutablePointer<CChar>? = buffer
             var null: [CChar] = [45, 0]  // "-"
@@ -276,7 +277,8 @@ public final class FITSFile {
             ffcmsg()
             return ""
         }
-        return text.trimmingCharacters(in: .whitespaces)
+        // Lists of texts are separated by line ends
+        return text.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: "\n", with: ", ")
     }
 
     /// The image, or a plane of a cube, the middle one unless told otherwise, averaged down to at most `maxSize` pixels a side.

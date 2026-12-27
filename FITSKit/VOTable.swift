@@ -151,7 +151,9 @@ struct VOTable {
         if isInTable {
             endRow()
             endTable()
-            if !isCut, !tables.isEmpty { tables[tables.count - 1].problem = "it ends in the middle of a table" }
+            if !tables.isEmpty {
+                if isCut { tables[tables.count - 1].isCut = true } else { tables[tables.count - 1].problem = "it ends in the middle of a table" }
+            }
         }
         guard !tables.isEmpty else { throw FITSError(failure.isEmpty ? "There are no tables in this file" : failure) }
         return tables
