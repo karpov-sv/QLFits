@@ -117,8 +117,11 @@ public struct Graph {
         }
 
         var typical: (low: Double, high: Double)?
+        let isInBands = plot.series.contains { $0.band != nil }
         for y in trusted {
-            guard let range = plot.style == .line ? spectrumRange(y) : pointRange(y) else { continue }
+            // Bands with a few points are not to be left outside
+            let whole = isInBands ? y.min().flatMap { low in y.max().map { (low, $0) } } : nil
+            guard let range = plot.style == .line ? spectrumRange(y) : pointRange(y) ?? whole else { continue }
             typical = (min(range.low, typical?.low ?? .infinity), max(range.high, typical?.high ?? -.infinity))
         }
         // Cut only what takes a good part of the graph from everything else
@@ -273,9 +276,9 @@ public struct Graph {
         for band in bands { out += "<polygon class=\"band\" points=\"\(path(band))\"/>" }
         for (i, pieces) in lines.enumerated() {
             if plot.style == .points {
-                let flagged = plot.series[i].isFlagged ? " flagged" : ""
+                let kind = plot.series[i].isFlagged ? " flagged" : plot.series[i].colour.map { " b\($0.rawValue)" } ?? ""
                 let dots = pieces.joined().map { "M\(n($0.x)) \(n($0.y))h0" }.joined()
-                out += "<path class=\"dots\(flagged)\" d=\"\(dots)\"/>"
+                out += "<path class=\"dots\(kind)\" d=\"\(dots)\"/>"
             } else {
                 for line in pieces { out += "<polyline class=\"line\(i % 2)\" points=\"\(path(line))\"/>" }
             }
@@ -308,7 +311,7 @@ public struct Graph {
         for (i, pieces) in lines.enumerated() {
             // Dimmed points would only be noise at this size
             if plot.series[i].isFlagged { continue }
-            let color = plot.style == .points ? colors[0] : colors[i % 2]
+            let color = plot.series[i].colour?.cgColor ?? (plot.style == .points ? colors[0] : colors[i % 2])
             if plot.style == .points {
                 context.setFillColor(color)
                 let r = lineWidth

@@ -246,6 +246,27 @@ public final class FITSFile {
         return values
     }
 
+    /// The texts in the first cells of a column of these, or whole numbers as texts.
+    func readTexts(_ column: FITSColumn, of hdu: FITSHDU, count: Int) throws -> [String] {
+        guard column.typeCode == TSTRING else {
+            return try readColumn(column, of: hdu, count: count).map { $0.isFinite ? String(format: "%.0f", $0) : "" }
+        }
+        try select(hdu)
+        let width = column.repeatCount + 1, step = 1000
+        guard width < 28_800 else { throw FITSError("The texts are too long") }
+        var result: [String] = []
+        var buffer = [CChar](repeating: 0, count: width * step), null: [CChar] = [0]
+        while result.count < count {
+            let some = min(step, count - result.count)
+            try buffer.withUnsafeMutableBufferPointer { buffer in
+                var pointers = (0..<some).map { Optional(buffer.baseAddress! + $0 * width) }
+                try check { ffgcvs(fptr, Int32(column.index), Int64(result.count + 1), 1, Int64(some), &null, &pointers, &anyNull, &$0) }
+                result += pointers.map { String(cString: $0!).trimmingCharacters(in: .whitespaces) }
+            }
+        }
+        return result
+    }
+
     /// Number of elements in a given cell, for variable-length columns too.
     func cellLength(_ column: FITSColumn, of hdu: FITSHDU, row: Int) throws -> Int {
         guard column.isVariableLength else { return column.repeatCount }

@@ -219,7 +219,7 @@ extension PreviewPage {
             if (data.style === 'points') {
               var d = '';
               for (var i = 0; i < s.x.length; i++) if (inside(s.x[i])) d += 'M' + px(s.x[i]).toFixed(1) + ' ' + py(s.y[i]).toFixed(1) + 'h0';
-              curves += '<path class="dots' + (s.flagged ? ' flagged' : '') + '" d="' + d + '"/>';
+              curves += '<path class="dots' + (s.flagged ? ' flagged' : s.colour === undefined ? '' : ' b' + s.colour) + '" d="' + d + '"/>';
               return;
             }
             var points = [], upper = [], lower = [], i = 0, n = s.x.length;
@@ -283,7 +283,7 @@ extension PreviewPage {
         function show(element, visible) { element.style.display = visible ? 'inline' : 'none'; }
 
         function read(p) {
-          var best = Infinity, x, y;
+          var best = Infinity, x, y, band;
           data.series.forEach(function (s) {
             if (s.flagged) return;
             for (var i = 0; i < s.x.length; i++) {
@@ -292,7 +292,7 @@ extension PreviewPage {
               if (dx > 30 || dx < -30) continue;
               // Along a curve what matters is the position along the axis
               var dy = (py(s.y[i]) - p.y) * (data.style === 'points' ? 1 : data.series.length > 1 ? 0.05 : 0), d = dx * dx + dy * dy;
-              if (d < best) { best = d; x = s.x[i]; y = s.y[i]; }
+              if (d < best) { best = d; x = s.x[i]; y = s.y[i]; band = s.band; }
             }
           });
           var found = best < Infinity;
@@ -301,7 +301,7 @@ extension PreviewPage {
           cursor.setAttribute('x1', px(x)); cursor.setAttribute('x2', px(x));
           dot.setAttribute('cx', px(x)); dot.setAttribute('cy', Math.max(fy, Math.min(fy + fh, py(y))));
           var digits = Math.max(0, Math.min(8, 3 - Math.floor(Math.log10(view[1] - view[0]))));
-          readout.textContent = x.toFixed(Math.max(digits, 1)) + (data.unit ? ' ' + data.unit : '') + '   ' + (y !== 0 && (Math.abs(y) < 0.01 || Math.abs(y) >= 1e5) ? y.toExponential(4) : String(+y.toPrecision(7)));
+          readout.textContent = (band ? band + '   ' : '') + x.toFixed(Math.max(digits, 1)) + (data.unit ? ' ' + data.unit : '') + '   ' + (y !== 0 && (Math.abs(y) < 0.01 || Math.abs(y) >= 1e5) ? y.toExponential(4) : String(+y.toPrecision(7)));
         }
 
         svg.addEventListener('mousedown', function (event) {

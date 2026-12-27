@@ -505,6 +505,72 @@ final class Tests: XCTestCase {
         }
     }
 
+    func testNamesOfLightCurves() throws {
+        func plot(_ names: String, _ row: (Int) -> String) throws -> Plot? {
+            let fields = names.split(separator: ",").map { "<FIELD name='\($0)' datatype='double'/>" }.joined()
+            let rows = (0..<20).map { "<TR>" + row($0).split(separator: ",").map { "<TD>\($0)</TD>" }.joined() + "</TR>" }.joined()
+            let file = try other("a.vot", "<VOTABLE><TABLE>\(fields)<DATA><TABLEDATA>\(rows)</TABLEDATA></DATA></TABLE></VOTABLE>").file
+            return file.plot(for: file.hdus[1])
+        }
+        let applause = try XCTUnwrap(plot("mag_RP,natmag,natmag_error,magerr,mag_g,mjd") { "9.5,10.\($0),0.1,0.2,10.5,\(26000 + $0).5" })
+        XCTAssertEqual([applause.yLabel, applause.xLabel], ["natmag", "mjd"])
+        XCTAssertEqual(applause.series[0].error?.first, 0.1)
+        XCTAssertTrue(applause.invertedY)
+        let dasch = try XCTUnwrap(plot("magcal_magdep,magcal_local_rms,mjd,magerr,mag_g") { "10.\($0),0.3,\(11000 + $0).5,0.15,9.9" })
+        XCTAssertEqual(dasch.yLabel, "magcal_magdep")
+        XCTAssertEqual(dasch.series[0].error?.first, 0.15)
+        // Any band, but not an error or a limit of it
+        XCTAssertEqual(try plot("mjd,mag_lim,mag_err,mag_V") { "\(50000 + $0).5,20.5,0.1,12.\($0)" }?.yLabel, "mag_V")
+        XCTAssertNil(try plot("mjd,mag_lim,mag_err") { "\(50000 + $0).5,20.5,0.\($0 + 1)" })
+        // Magnitudes, if there are both
+        XCTAssertEqual(try plot("jd,flux,flux_err,mag,mag_err") { "\(2458000 + $0).25,5.5,0.5,10.\($0),0.02" }?.yLabel, "mag")
+    }
+
+    func testBands() throws {
+        func file(_ type: String, _ bands: [String], count: Int = 200, flags: Bool = false) throws -> FITSFile {
+            let rows = (0..<count).map { "<TR><TD>\($0)</TD><TD>\(10 + $0 % bands.count * 3).\($0 % 7)</TD><TD>\(bands[$0 % bands.count])</TD>\(flags ? "<TD>\($0 < 9 ? 1 : 0)</TD>" : "")</TR>" }.joined()
+            return try other("a.vot", "<VOTABLE><TABLE><FIELD name='mjd' datatype='double'/><FIELD name='mag' datatype='double'/><FIELD name='filter' \(type)/>\(flags ? "<FIELD name='quality' datatype='int'/>" : "")<DATA><TABLEDATA>\(rows)</TABLEDATA></DATA></TABLE></VOTABLE>").file
+        }
+        func plot(_ type: String, _ bands: [String], count: Int = 200, flags: Bool = false) throws -> Plot {
+            let file = try file(type, bands, count: count, flags: flags)
+            return try XCTUnwrap(file.plot(for: file.hdus[1]))
+        }
+        let text = "datatype='char' arraysize='*'"
+        let three = try plot(text, ["zr", "zi", "", "zg"], count: 2500)
+        XCTAssertEqual(three.series.map(\.band), ["zg", "zr", "zi", ""])
+        XCTAssertEqual(three.series.map(\.colour), [.green, .red, .orange, .blue])
+        XCTAssertEqual(three.series.map(\.x.count), [625, 625, 625, 625])
+        XCTAssertEqual(three.series[0].x.prefix(2), [3, 7])
+        XCTAssertEqual(try plot("datatype='int'", ["2", "1"]).series.map(\.band), ["1", "2"])
+        // One of them, or too many, are not to be told apart
+        for bands in [["V"], (0..<30).map { "n\($0)" }] {
+            let one = try plot(text, bands)
+            XCTAssertEqual(one.series.count, 1)
+            XCTAssertNil(one.series[0].band)
+        }
+        // Dimmed points are apart from the bands
+        let flagged = try plot(text, ["B", "V"], flags: true)
+        XCTAssertEqual(flagged.series.map(\.isFlagged), [true, false, false])
+        XCTAssertEqual(flagged.series.map(\.band), [nil, "B", "V"])
+
+        // No two of the same colour
+        for bands in [["g", "V", "R", "r", "W1", "W2", "1", "Ic", "i", "c", "o", "x"], ["BP", "G", "RP"], ["W1", "W2", "W3", "W4"]] {
+            XCTAssertEqual(Set(BandColour.of(bands)).count, bands.count)
+        }
+
+        XCTAssertEqual(BandColour.of(BandColour.allCases.map { "n\($0)" }).count, RowBands.most)
+        XCTAssertEqual(BandColour.of(["B", "V", "Vis"]), [.blue, .green, .pink])
+
+        // Few points far away from the others are in sight if they are a band
+        var many = Plot.Series(x: (0..<500).map(Double.init), y: (0..<500).map { 10 + Double($0 % 10) / 100 }), few = Plot.Series(x: [5], y: [16])
+        (many.band, few.band) = ("a", "b")
+        let graph = Graph(Plot(kind: "", series: [many, few], style: .points, xLabel: "", yLabel: ""), size: CGSize(width: 800, height: 400))
+        XCTAssertTrue(graph.yRange.contains(16) && !graph.isClipped)
+
+        let html = page(try file(text, ["&lt;g&gt;", "V"]).url)
+        XCTAssertTrue(html.contains("class=\"legend\"") && html.contains("&lt;g&gt; <small>100</small>") && !html.contains("<g> <small>"))
+    }
+
     func testDamagedVOTables() throws {
         func table(_ fields: String, _ data: String) -> String { "<VOTABLE><TABLE>\(fields)<DATA>\(data)</DATA></TABLE></VOTABLE>" }
         let int = "<FIELD name='n' datatype='int'/>", stream = "<BINARY><STREAM encoding='base64'>AAAAAQAAAAI=</STREAM></BINARY>"

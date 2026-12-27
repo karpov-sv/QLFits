@@ -17,7 +17,7 @@ This is a rewrite of [QLFits](https://github.com/onekiloparsec/QLFits) by Cédri
   - IRAF multispec, with linear, logarithmic, Chebyshev and Legendre dispersion functions
   - tables with wavelength and flux columns, either a value or a whole array per cell
   - two-dimensional spectra, shown as images
-- X-ray (PHA) spectra, and light curves
+- X-ray (PHA) spectra, and light curves, with a colour for each filter
 - Columns and first rows of tables
 - VOTable, Parquet and Avro files, with the descriptions of their columns, and the same spectra and light curves
 

@@ -6,6 +6,8 @@ struct GraphData: Encodable {
         let x, y: [Rounded]
         let e: [Rounded]?
         let flagged: Bool
+        let band: String?
+        let colour: Int?
     }
 
     /// A number written with no more digits than needed, to keep the page small.
@@ -55,7 +57,7 @@ struct GraphData: Encodable {
             return Series(x: kept.map { Rounded(value: series.x[$0], digits: 11) },
                           y: kept.map { Rounded(value: series.y[$0], digits: 7) },
                           e: series.error.map { error in kept.map { Rounded(value: error[$0], digits: 3) } },
-                          flagged: series.isFlagged)
+                          flagged: series.isFlagged, band: series.band.map(Self.bandName), colour: series.colour?.rawValue)
         }
     }
 
@@ -75,6 +77,8 @@ struct GraphData: Encodable {
         }
         return result
     }
+
+    static func bandName(_ band: String) -> String { band.isEmpty ? "none" : band }
 
     /// Safe inside a script element, as the encoder escapes slashes.
     var json: String {

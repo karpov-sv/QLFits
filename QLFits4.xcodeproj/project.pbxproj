@@ -24,6 +24,7 @@
 		20B310814A856B859D27549D /* NewTable.swift in Sources */ = {isa = PBXBuildFile; fileRef = 859362EDF60442895E71E9AC /* NewTable.swift */; };
 		26A1CF29C3E53A0C81171F48 /* putcolk.c in Sources */ = {isa = PBXBuildFile; fileRef = CB25E1F31D51E210B0A8D5BD /* putcolk.c */; };
 		2D4FF9DD49104EF6FDAF21DC /* grparser.c in Sources */ = {isa = PBXBuildFile; fileRef = 0658ABE64B41192D0B58CB08 /* grparser.c */; };
+		2DC1D922CF7A392B5A1D5E83 /* Bands.swift in Sources */ = {isa = PBXBuildFile; fileRef = B8A8578E8678251D96466ED1 /* Bands.swift */; };
 		3103D4A281974D039F35B8BA /* getcolb.c in Sources */ = {isa = PBXBuildFile; fileRef = C523FCAD79490F08369F38FC /* getcolb.c */; };
 		316E243B4B5DDE2299E31919 /* putkey.c in Sources */ = {isa = PBXBuildFile; fileRef = 9C2640377133E5FCB7EE05CE /* putkey.c */; };
 		32BD1E5C5DADDE9FAACFF2C5 /* VOTable.swift in Sources */ = {isa = PBXBuildFile; fileRef = 719CE3028141F9CDBD82C243 /* VOTable.swift */; };
@@ -253,6 +254,7 @@
 		B13FDD2046188AC046130A7A /* scalnull.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = scalnull.c; sourceTree = "<group>"; };
 		B374AD7A2BF20CD6FF9C4F75 /* PreviewPage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PreviewPage.swift; sourceTree = "<group>"; };
 		B3FDB8B8F12EC380FAA22038 /* ThumbnailProvider.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ThumbnailProvider.swift; sourceTree = "<group>"; };
+		B8A8578E8678251D96466ED1 /* Bands.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Bands.swift; sourceTree = "<group>"; };
 		B8B8921E490B51D8CF42FFF9 /* histo.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = histo.c; sourceTree = "<group>"; };
 		B8CA2B7FEE792EC08DF06818 /* editcol.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = editcol.c; sourceTree = "<group>"; };
 		B9BFFE7D998ABF63A898A1F8 /* QuickLookThumbnailing.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = QuickLookThumbnailing.framework; path = System/Library/Frameworks/QuickLookThumbnailing.framework; sourceTree = SDKROOT; };
@@ -377,6 +379,7 @@
 			isa = PBXGroup;
 			children = (
 				8EB1252349DC28EA4684CF84 /* Avro.swift */,
+				B8A8578E8678251D96466ED1 /* Bands.swift */,
 				64134B5184E9B56F71690957 /* Colormap.swift */,
 				59EED65D0A5A68A028142998 /* Decompression.swift */,
 				60C3873B78D49AD9631DFD77 /* FITSFile.swift */,
@@ -864,6 +867,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				7C9EDD6BC803AE203C602C6C /* Avro.swift in Sources */,
+				2DC1D922CF7A392B5A1D5E83 /* Bands.swift in Sources */,
 				8D06A6BB44885C89124937A3 /* Colormap.swift in Sources */,
 				B05C29D1DEF62A55DEBEDC7E /* Decompression.swift in Sources */,
 				1A6E268D8B68F614B6EAB28F /* FITSFile.swift in Sources */,

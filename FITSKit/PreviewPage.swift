@@ -137,8 +137,16 @@ public struct PreviewPage {
 
     private func graph(_ plot: Plot) -> (String, [String]) {
         let graph = Graph(plot, size: CGSize(width: 860, height: 380))
-        let html = "<div class=\"graph\">\(graph.svg())<script type=\"application/json\">\(GraphData(graph, drag: options.drag).json)</script></div>"
+        let html = "<div class=\"graph\">\(graph.svg())<script type=\"application/json\">\(GraphData(graph, drag: options.drag).json)</script>\(legend(plot))</div>"
         return (html, plot.notes + (graph.isClipped ? ["outlying points are cut off"] : []))
+    }
+
+    /// The bands of a light curve, with how many points there are in each.
+    private func legend(_ plot: Plot) -> String {
+        let names = plot.series.compactMap { series in
+            series.band.flatMap { band in series.colour.map { "<span><i class=\"b\($0.rawValue)\"></i>\(escapeHTML(GraphData.bandName(band))) <small>\(series.x.count)</small></span>" } }
+        }
+        return names.isEmpty ? "" : "<p class=\"legend\">\(names.joined())</p>"
     }
 
     private func image(_ file: FITSFile, _ hdu: FITSHDU, pixelBudget: inout Int) -> (String, [String]) {
@@ -265,9 +273,11 @@ public struct PreviewPage {
     private static let style = """
     :root { --bg: #fff; --fg: #1d1d1f; --dim: #6e6e73; --line: #d9d9de; --card: #f6f6f8; --key: #0a5bb5;
             --plot0: #1a5fb4; --plot1: #c4570f; --band: rgba(26,95,180,.18); }
+    \(BandColour.style(isDark: false))
     @media (prefers-color-scheme: dark) {
       :root { --bg: #1e1e20; --fg: #f0f0f2; --dim: #a0a0a6; --line: #3c3c41; --card: #28282b; --key: #7ab8ff;
-              --plot0: #74b3ff; --plot1: #ffab70; --band: rgba(116,179,255,.22); } }
+              --plot0: #74b3ff; --plot1: #ffab70; --band: rgba(116,179,255,.22); }
+      \(BandColour.style(isDark: true)) }
     * { box-sizing: border-box; }
     body { margin: 0; padding: 14px; background: var(--bg); color: var(--fg); font: 13px/1.4 -apple-system, sans-serif; }
     h1 { font-size: 16px; margin: 0 0 4px; overflow-wrap: anywhere; }
@@ -295,7 +305,9 @@ public struct PreviewPage {
     svg.plot { display: block; width: 100%; height: auto; margin-top: 6px; }
     svg text { fill: var(--fg); } .grid { stroke: var(--line); stroke-width: .7; } .frame { fill: none; stroke: var(--dim); }
     polyline { fill: none; stroke-width: 1; stroke-linejoin: round; stroke-linecap: round; } .line0 { stroke: var(--plot0); } .line1 { stroke: var(--plot1); }
-    .dots { fill: none; stroke: var(--plot0); stroke-width: 2.4; stroke-linecap: round; } .dots.flagged { stroke: var(--dim); opacity: .35; } .band { fill: var(--band); }
+    .dots { fill: none; stroke: var(--band-colour, var(--plot0)); stroke-width: 2.4; stroke-linecap: round; } .dots.flagged { stroke: var(--dim); opacity: .35; } .band { fill: var(--band); }
+    .legend { margin: 2px 10px 6px 68px; font-size: 12px; } .legend span { margin-right: 14px; } .legend small { color: var(--dim); }
+    .legend i { display: inline-block; width: 8px; height: 8px; border-radius: 4px; margin-right: 5px; background: var(--band-colour); }
     .nogrid .grid { display: none; }
     .cursor { stroke: var(--dim); stroke-dasharray: 3 3; display: none; } .dot { fill: var(--plot1); display: none; }
     .selection { fill: var(--band); stroke: var(--plot0); display: none; } .overlay { pointer-events: none; }

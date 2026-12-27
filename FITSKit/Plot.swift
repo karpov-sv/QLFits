@@ -1,3 +1,4 @@
+import CFITSIO
 import Foundation
 
 /// Data to be drawn as a graph.
@@ -11,6 +12,9 @@ public struct Plot {
         public var error: [Double]?
         /// Points the file marks as bad: shown dimmed, and not taken into account for the range.
         public var isFlagged = false
+        /// Of light curves in several of them. It may be empty.
+        var band: String?
+        var colour: BandColour?
 
         init(x: [Double], y: [Double], error: [Double]? = nil) {
             self.x = x
@@ -94,8 +98,18 @@ extension FITSFile {
     ]
     private static let timeNames = ["time", "bjd", "hjd", "jd", "mjd", "btjd", "barytime", "tmid"]
     private static let brightnessNames = [
-        "pdcsap_flux", "kspsap_flux", "det_flux", "sap_flux", "flux", "rate", "mag", "magnitude", "counts",
+        // Magnitudes go first where there are both
+        "pdcsap_flux", "kspsap_flux", "det_flux", "sap_flux", "mag", "magnitude", "flux", "rate", "counts",
+        // As measured, before it was converted to other bands: APPLAUSE and DASCH
+        "natmag", "magcal_magdep",
     ]
+
+    /// In some band, if there is nothing else.
+    private static func isBandMagnitude(_ column: FITSColumn) -> Bool {
+        let name = column.normalizedName
+        return name.hasPrefix("mag_") && [TFLOAT, TDOUBLE].contains(column.typeCode)
+            && !["err", "lim", "sig", "unc", "rms", "corr", "zp", "flag"].contains(where: name.contains)
+    }
 
     /// Enough for any real spectrum or light curve, and fast enough to read.
     private static let maxPoints = 2_000_000
@@ -113,7 +127,7 @@ extension FITSFile {
 
         plot.series = plot.series.map { Self.cleaned($0, keepsGaps: plot.style != .points) }.filter { series in
             let count = series.y.lazy.filter(\.isFinite).prefix(2).count
-            return count > 1 || series.isFlagged && count > 0
+            return count > 1 || (series.isFlagged || series.band != nil) && count > 0
         }
         return plot.series.isEmpty ? nil : plot
     }
@@ -128,7 +142,7 @@ extension FITSFile {
         let good = range.filter { series.x[$0].isFinite && (keepsGaps || series.y[$0].isFinite) }
         var result = Plot.Series(x: good.map { series.x[$0] }, y: good.map { series.y[$0] },
                                  error: series.error.map { error in good.map { error[$0] } })
-        result.isFlagged = series.isFlagged
+        (result.isFlagged, result.band, result.colour) = (series.isFlagged, series.band, series.colour)
         return result
     }
 
@@ -337,34 +351,51 @@ extension FITSFile {
         }
 
         let scalars = numeric.filter { $0.repeatCount == 1 }
-        if let time = find(Self.timeNames, in: scalars), let flux = find(Self.brightnessNames, in: scalars) {
-            let error = find(["\(flux.normalizedName)_err", "\(flux.normalizedName)err", "error", "err", "\(flux.normalizedName)_error"], in: scalars)
+        if let time = find(Self.timeNames, in: scalars), let flux = find(Self.brightnessNames, in: scalars) ?? scalars.first(where: Self.isBandMagnitude) {
+            let error = find(["\(flux.normalizedName)_err", "\(flux.normalizedName)err", "error", "err", "\(flux.normalizedName)_error"]
+                             + (flux.isMagnitude ? ["magerr", "mag_err"] : []), in: scalars)
             let series = try tableSeries(hdu, rows: rows, x: time, y: flux, error: error)
             var plot = Plot(kind: "Light curve", series: series, style: .points,
                             xLabel: Self.label(time.name, unit: time.unit), yLabel: Self.label(flux.name, unit: flux.unit),
-                            invertedY: flux.normalizedName.hasPrefix("mag"))
-            if let quality = find(["quality", "sap_quality"], in: scalars), let all = series.first {
-                separateFlagged(&plot, all, flags: try readColumn(quality, of: hdu, count: all.y.count))
+                            invertedY: flux.isMagnitude)
+            if let all = series.first {
+                let flags = try find(["quality", "sap_quality"], in: scalars).map { try readColumn($0, of: hdu, count: all.y.count) }
+                separate(&plot, all, flags: flags, bands: try FITSColumn.bandColumn(in: columns).flatMap { RowBands(try readTexts($0, of: hdu, count: all.y.count)) })
             }
             return plot
         }
         return nil
     }
 
-    /// Splits a light curve into good and bad points, by the flags of Kepler and TESS: zero is good.
-    private func separateFlagged(_ plot: inout Plot, _ series: Plot.Series, flags: [Double]) {
+    /// Splits a light curve into good and bad points, by the flags of Kepler and TESS: zero is good; and the good ones by their bands.
+    private func separate(_ plot: inout Plot, _ series: Plot.Series, flags: [Double]?, bands: RowBands?) {
         let measured = series.y.indices.filter { series.x[$0].isFinite && series.y[$0].isFinite }
-        let bad = measured.filter { flags[$0] != 0 }
+        var bad = flags.map { flags in measured.filter { flags[$0] != 0 } } ?? []
         // With most of the points flagged the column must mean something else
-        guard !bad.isEmpty, bad.count * 2 < measured.count else { return }
+        if bad.count * 2 >= measured.count { bad = [] }
+        let good = bad.isEmpty ? measured : measured.filter { flags?[$0] == 0 }
 
         func part(_ indices: [Int]) -> Plot.Series {
             Plot.Series(x: indices.map { series.x[$0] }, y: indices.map { series.y[$0] },
                         error: series.error.map { error in indices.map { error[$0] } })
         }
+        var split: [Plot.Series] = []
+        if let bands = bands {
+            var rows = [[Int]](repeating: [], count: bands.names.count)
+            for i in good { rows[bands.places[i]].append(i) }
+            let used = rows.indices.filter { !rows[$0].isEmpty }
+            for (i, colour) in zip(used, BandColour.of(used.map { bands.names[$0] })) {
+                var series = part(rows[i])
+                (series.band, series.colour) = (bands.names[i], colour)
+                split.append(series)
+            }
+        }
+        guard !bad.isEmpty || split.count > 1 else { return }
+        plot.series = split.count > 1 ? split : [part(good)]
+        guard !bad.isEmpty else { return }
         var flagged = part(bad)
         flagged.isFlagged = true
-        plot.series = [flagged, part(measured.filter { flags[$0] == 0 })]
+        plot.series.insert(flagged, at: 0)
         plot.notes.append("\(bad.count) points with quality flags are dimmed")
     }
 
