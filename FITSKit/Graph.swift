@@ -286,7 +286,7 @@ public struct Graph {
         out += "</g>"
         out += "<text transform=\"translate(14 \(n(frame.midY))) rotate(-90)\" text-anchor=\"middle\">\(escapeHTML(yLabel))</text></g>"
         out += "<rect class=\"frame\" x=\"\(n(frame.minX))\" y=\"\(n(frame.minY))\" width=\"\(n(frame.width))\" height=\"\(n(frame.height))\"/>"
-        out += "<text x=\"\(n(frame.midX))\" y=\"\(n(size.height - 8))\" text-anchor=\"middle\">\(escapeHTML(plot.xLabel))</text>"
+        out += "<text class=\"xlabel\" x=\"\(n(frame.midX))\" y=\"\(n(size.height - 8))\" text-anchor=\"middle\">\(escapeHTML(plot.xLabel))</text>"
         // Filled by the script of the page
         out += "<g class=\"overlay\"><g class=\"markers\"></g><line class=\"cursor\" y1=\"\(n(frame.minY))\" y2=\"\(n(frame.maxY))\"/>"
             + "<circle class=\"dot\" r=\"3\"/><rect class=\"selection\"/></g>"

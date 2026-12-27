@@ -137,7 +137,7 @@ public struct PreviewPage {
 
     private func graph(_ plot: Plot) -> (String, [String]) {
         let graph = Graph(plot, size: CGSize(width: 860, height: 380))
-        let html = "<div class=\"graph\">\(graph.svg())<script type=\"application/json\">\(GraphData(graph, drag: options.drag).json)</script>\(legend(plot))</div>"
+        let html = "<div class=\"graph\">\(graph.svg())<script type=\"application/json\">\(GraphData(graph, drag: options.drag, showsDates: options.dates).json)</script>\(legend(plot))</div>"
         return (html, plot.notes + (graph.isClipped ? ["outlying points are cut off"] : []))
     }
 

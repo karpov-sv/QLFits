@@ -34,9 +34,12 @@ struct GraphData: Encodable {
     let unit: String?
     let vacuum: Bool
     let drag: String
+    let dates: DateAxis?
+    let showsDates: Bool
     let series: [Series]
 
-    init(_ graph: Graph, maxPoints: Int = maxPoints, drag: DragMode = .zoom) {
+    init(_ graph: Graph, maxPoints: Int = maxPoints, drag: DragMode = .zoom, showsDates: Bool = false) {
+        self.showsDates = showsDates
         self.drag = drag.rawValue
         let plot = graph.plot
         frame = [graph.frame.minX, graph.frame.minY, graph.frame.width, graph.frame.height].map(Double.init)
@@ -50,11 +53,14 @@ struct GraphData: Encodable {
         yLabel = plot.yLabel
         unit = plot.wavelengthUnit
         vacuum = plot.isVacuum
+        dates = plot.dates
 
         let step = plot.pointCount / maxPoints + 1
+        // Julian dates to a second need more
+        let digits = plot.dates == nil ? 11 : 14
         series = plot.series.map { series in
             let kept = Self.reduced(series.y, step: step)
-            return Series(x: kept.map { Rounded(value: series.x[$0], digits: 11) },
+            return Series(x: kept.map { Rounded(value: series.x[$0], digits: digits) },
                           y: kept.map { Rounded(value: series.y[$0], digits: 7) },
                           e: series.error.map { error in kept.map { Rounded(value: error[$0], digits: 3) } },
                           flagged: series.isFlagged, band: series.band.map(Self.bandName), colour: series.colour?.rawValue)

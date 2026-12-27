@@ -18,6 +18,7 @@ public struct RenderOptions {
         public static let skyGrid = "skyGrid"
         public static let compass = "compass"
         public static let drag = "drag"
+        public static let dates = "dates"
         public static let thumbnailLabels = "thumbnailLabels"
     }
 
@@ -33,6 +34,7 @@ public struct RenderOptions {
     public var skyGrid = false
     public var compass = false
     public var drag = DragMode.zoom
+    public var dates = false
     public var thumbnailLabels = true
 
     /// Neither the page nor the wait should grow without limit for files of hundreds of extensions.
@@ -55,6 +57,7 @@ public struct RenderOptions {
         pixelGrid = defaults.bool(forKey: Key.pixelGrid)
         skyGrid = defaults.bool(forKey: Key.skyGrid)
         compass = defaults.bool(forKey: Key.compass)
+        dates = defaults.bool(forKey: Key.dates)
         colours = defaults.string(forKey: Key.colours).flatMap(Colormap.init) ?? colours
         drag = defaults.string(forKey: Key.drag).flatMap(DragMode.init) ?? drag
         interval = defaults.string(forKey: Key.interval).flatMap(DisplayInterval.init) ?? interval

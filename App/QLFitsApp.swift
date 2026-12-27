@@ -37,6 +37,7 @@ struct SettingsView: View {
     @AppStorage(RenderOptions.Key.skyGrid) private var skyGrid = defaults.skyGrid
     @AppStorage(RenderOptions.Key.compass) private var compass = defaults.compass
     @AppStorage(RenderOptions.Key.drag) private var drag = defaults.drag
+    @AppStorage(RenderOptions.Key.dates) private var dates = defaults.dates
     @AppStorage(RenderOptions.Key.thumbnailLabels) private var thumbnailLabels = defaults.thumbnailLabels
 
     var body: some View {
@@ -76,6 +77,7 @@ struct SettingsView: View {
                 Toggle("Sky grid", isOn: $skyGrid)
                 Toggle("Arrows to the north and the east", isOn: $compass)
                 Toggle("Pixel grid", isOn: $pixelGrid)
+                Toggle("Dates on light curves", isOn: $dates)
             }
             VStack(alignment: .leading, spacing: 4) {
                 Button("Refresh Icons") { IconCache.refresh() }

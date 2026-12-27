@@ -23,7 +23,7 @@ This is a rewrite of [QLFits](https://github.com/onekiloparsec/QLFits) by Cédri
 
 Graphs show the values under the cursor. Drag to zoom, sideways for a range in wavelength or diagonally for a box, or pinch, and double-click to return. To move around, switch dragging to **Pan**, or hold Shift. Buttons above toggle the grid and the markers of common spectral lines, by groups or all at once, which may be shifted by a velocity or a redshift. Their wavelengths are those in vacuum if the file is known to use it, as SDSS does, and in air otherwise.
 
-Spectra break where values are undefined.
+Spectra break where values are undefined. **Dates** shows the times of light curves as dates of the calendar, if it is known what they are counted from. They are not converted to UTC.
 
 Images have controls above them:
 
@@ -50,7 +50,7 @@ ditto build/DerivedData/Build/Products/Release/QLFits4.app /Applications/QLFits4
 open /Applications/QLFits4.app
 ```
 
-The app has the settings, and does not need to keep running. They are the cuts, stretch and colours of images, inverted or not, which are also for thumbnails; object names on thumbnails; and whether previews open with all the headers expanded, local cuts, the grids, the arrows, or dragging set to pan. If previews do not appear, check that its extensions are enabled in System Settings, and that no other FITS previewer is.
+The app has the settings, and does not need to keep running. They are the cuts, stretch and colours of images, inverted or not, which are also for thumbnails; object names on thumbnails; and whether previews open with all the headers expanded, local cuts, the grids, the arrows, dates on light curves, or dragging set to pan. If previews do not appear, check that its extensions are enabled in System Settings, and that no other FITS previewer is.
 
 ## Updating the icons
 

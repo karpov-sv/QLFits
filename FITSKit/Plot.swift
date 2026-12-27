@@ -33,6 +33,8 @@ public struct Plot {
     var wavelengthUnit: String?
     /// Whether the wavelengths are known to be the vacuum ones, and not those in the air.
     var isVacuum = false
+    /// The times as dates, if it is known what they are counted from.
+    var dates: DateAxis?
     /// Remarks on how the data were understood, shown under the graph.
     public var notes: [String] = []
 
@@ -358,6 +360,7 @@ extension FITSFile {
             var plot = Plot(kind: "Light curve", series: series, style: .points,
                             xLabel: Self.label(time.name, unit: time.unit), yLabel: Self.label(flux.name, unit: flux.unit),
                             invertedY: flux.isMagnitude)
+            plot.dates = DateAxis(time, hdu.header, times: series.flatMap(\.x))
             if let all = series.first {
                 let flags = try find(["quality", "sap_quality"], in: scalars).map { try readColumn($0, of: hdu, count: all.y.count) }
                 separate(&plot, all, flags: flags, bands: try FITSColumn.bandColumn(in: columns).flatMap { RowBands(try readTexts($0, of: hdu, count: all.y.count)) })

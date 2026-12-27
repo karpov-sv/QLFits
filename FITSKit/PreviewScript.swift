@@ -43,6 +43,8 @@ extension PreviewPage {
         return result;
       }
 
+    \#(datesScript)
+
       // Buttons to choose one of a few things. Returns a function to show another one as chosen
       function choice(bar, title, names, current, action) {
         var label = document.createElement('span');
@@ -168,6 +170,13 @@ extension PreviewPage {
           return b;
         }
         button('Grid', function (b) { b.classList.toggle('on'); svg.classList.toggle('nogrid'); }).classList.add('on');
+        // The times as dates: of the ticks and of the readout, and the rest stays as it is
+        var xLabel = svg.querySelector('.xlabel'), xName = xLabel.textContent, calendar = data.dates && dateAxis(data.dates.zero, data.dates.unit), dates = null;
+        if (calendar) {
+          var toggle = function (b) { dates = dates ? null : calendar; b.classList.toggle('on', !!dates); };
+          var datesButton = button('Dates', function (b) { toggle(b); zoom(view); }, 'Dates of the calendar, with the times as in the file, not converted to UTC');
+          if (data.showsDates) toggle(datesButton);
+        }
         if (data.unit && UNITS[data.unit]) {
           lines = lineControls(bar, data.unit, data.vacuum, function () { return (view[1] - view[0]) / fw / ((view[0] + view[1]) / 2); }, function () { mark(); });
         }
@@ -196,7 +205,8 @@ extension PreviewPage {
           var full = view.every(function (v, i) { return v === data.range[i]; });
           reset.hidden = full;
           if (full) isBox = false;
-          drawing.innerHTML = full ? picture : draw();
+          if (full && !dates) { drawing.innerHTML = picture; xLabel.textContent = xName; }
+          else drawing.innerHTML = draw();
           mark();
         }
 
@@ -205,9 +215,11 @@ extension PreviewPage {
           var power = top > 0 ? Math.floor(Math.log10(top)) : 0;
           if (power >= -2 && power <= 4) power = 0;
           var scale = Math.pow(10, power);
-          ticks(view[0], view[1], 9).forEach(function (t) {
-            var p = px(t.value).toFixed(1);
-            out += '<line class="grid" x1="' + p + '" x2="' + p + '" y1="' + fy + '" y2="' + (fy + fh) + '"/><text x="' + p + '" y="' + (fy + fh + 16) + '" text-anchor="middle">' + t.label + '</text>';
+          var days = dates && dates.ticks(view[0], view[1], 8), width = svg.viewBox.baseVal.width;
+          xLabel.textContent = days ? (days.day || 'Date') + ' (' + xName + ')' : xName;
+          (days ? days.ticks : ticks(view[0], view[1], 9)).forEach(function (t) {
+            var p = px(t.value).toFixed(1), at = days ? Math.min(p, width - 34) : p;
+            out += '<line class="grid" x1="' + p + '" x2="' + p + '" y1="' + fy + '" y2="' + (fy + fh) + '"/><text x="' + at + '" y="' + (fy + fh + 16) + '" text-anchor="middle">' + t.label + '</text>';
           });
           ticks(view[2] / scale, view[3] / scale, 6).forEach(function (t) {
             var p = py(t.value * scale);
@@ -301,7 +313,7 @@ extension PreviewPage {
           cursor.setAttribute('x1', px(x)); cursor.setAttribute('x2', px(x));
           dot.setAttribute('cx', px(x)); dot.setAttribute('cy', Math.max(fy, Math.min(fy + fh, py(y))));
           var digits = Math.max(0, Math.min(8, 3 - Math.floor(Math.log10(view[1] - view[0]))));
-          readout.textContent = (band ? band + '   ' : '') + x.toFixed(Math.max(digits, 1)) + (data.unit ? ' ' + data.unit : '') + '   ' + (y !== 0 && (Math.abs(y) < 0.01 || Math.abs(y) >= 1e5) ? y.toExponential(4) : String(+y.toPrecision(7)));
+          readout.textContent = (band ? band + '   ' : '') + (dates ? dates.text(x) + '   ' : '') + x.toFixed(Math.max(digits, 1)) + (data.unit ? ' ' + data.unit : '') + '   ' + (y !== 0 && (Math.abs(y) < 0.01 || Math.abs(y) >= 1e5) ? y.toExponential(4) : String(+y.toPrecision(7)));
         }
 
         svg.addEventListener('mousedown', function (event) {
@@ -325,7 +337,8 @@ extension PreviewPage {
           show(selection, true);
           selection.setAttribute('x', r.x0); selection.setAttribute('width', r.x1 - r.x0);
           selection.setAttribute('y', r.y0); selection.setAttribute('height', r.y1 - r.y0);
-          readout.textContent = xAt(r.x0).toPrecision(6) + ' – ' + xAt(r.x1).toPrecision(6);
+          var name = dates ? dates.text : function (x) { return x.toPrecision(6); };
+          readout.textContent = name(xAt(r.x0)) + ' – ' + name(xAt(r.x1));
         });
         // A mostly horizontal drag selects the range in x alone
         function area(p) {
@@ -411,6 +424,7 @@ extension PreviewPage {
         });
         onGesture('gestureend', function () { pinch = null; });
         svg.addEventListener('dblclick', function (event) { event.preventDefault(); zoom(data.range.slice()); });
+        if (dates) zoom(view);
       }
 
       document.querySelectorAll('.graph').forEach(function (box) {

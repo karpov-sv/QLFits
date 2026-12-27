@@ -49,6 +49,7 @@
 		60DE31042D66119C14ACB6B0 /* getcole.c in Sources */ = {isa = PBXBuildFile; fileRef = 6476BFDC8175BF070A58FA65 /* getcole.c */; };
 		61914341D7A930EC97BF7433 /* edithdu.c in Sources */ = {isa = PBXBuildFile; fileRef = 9A5932615E6E48C03580C5B8 /* edithdu.c */; };
 		6206BDE97C9A50CE30BFE57F /* libFITSKit.a in Frameworks */ = {isa = PBXBuildFile; fileRef = 0D0F3B9B2F68F7C52C7D22C6 /* libFITSKit.a */; };
+		6B1843C0FA6248531BD9D5F3 /* DateAxis.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2B9BAE5EC39260A2F1DBB784 /* DateAxis.swift */; };
 		6BAF42C34452BE26E7F0AAA2 /* checksum.c in Sources */ = {isa = PBXBuildFile; fileRef = D07F4F9ABAC3865E07F700DF /* checksum.c */; };
 		6BF4CFEE23A0C0D64890473F /* putcold.c in Sources */ = {isa = PBXBuildFile; fileRef = A5D287A77A349A69F0A03463 /* putcold.c */; };
 		6DD617174F27967B14BF050F /* putcoluj.c in Sources */ = {isa = PBXBuildFile; fileRef = DE581ED02DDA0CDC2A100A5D /* putcoluj.c */; };
@@ -197,6 +198,7 @@
 		249F129AB79D0D4BF2005AE7 /* Parquet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Parquet.swift; sourceTree = "<group>"; };
 		251B0AF7D6CD753340C4C511 /* cfileio.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = cfileio.c; sourceTree = "<group>"; };
 		27FA38AD537415B188D07CE7 /* wcssub.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = wcssub.c; sourceTree = "<group>"; };
+		2B9BAE5EC39260A2F1DBB784 /* DateAxis.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DateAxis.swift; sourceTree = "<group>"; };
 		2E6FCC3ECFA9AA56659B1A27 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		3060396D5E30057E82E5909F /* getcoli.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = getcoli.c; sourceTree = "<group>"; };
 		323FDEF00FC32E330370C6A0 /* QLFitsApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QLFitsApp.swift; sourceTree = "<group>"; };
@@ -381,6 +383,7 @@
 				8EB1252349DC28EA4684CF84 /* Avro.swift */,
 				B8A8578E8678251D96466ED1 /* Bands.swift */,
 				64134B5184E9B56F71690957 /* Colormap.swift */,
+				2B9BAE5EC39260A2F1DBB784 /* DateAxis.swift */,
 				59EED65D0A5A68A028142998 /* Decompression.swift */,
 				60C3873B78D49AD9631DFD77 /* FITSFile.swift */,
 				82C02D6BDE7D426EA491164B /* FITSHeader.swift */,
@@ -869,6 +872,7 @@
 				7C9EDD6BC803AE203C602C6C /* Avro.swift in Sources */,
 				2DC1D922CF7A392B5A1D5E83 /* Bands.swift in Sources */,
 				8D06A6BB44885C89124937A3 /* Colormap.swift in Sources */,
+				6B1843C0FA6248531BD9D5F3 /* DateAxis.swift in Sources */,
 				B05C29D1DEF62A55DEBEDC7E /* Decompression.swift in Sources */,
 				1A6E268D8B68F614B6EAB28F /* FITSFile.swift in Sources */,
 				AFB92FA8109AD27F8ECF459E /* FITSHeader.swift in Sources */,

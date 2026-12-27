@@ -266,6 +266,9 @@ final class Tests: XCTestCase {
         defaults.set("Viridis", forKey: RenderOptions.Key.colours)
         defaults.set("pan", forKey: RenderOptions.Key.drag)
         defaults.set(true, forKey: RenderOptions.Key.skyGrid)
+        XCTAssertFalse(RenderOptions(defaults: defaults).dates)
+        defaults.set(true, forKey: RenderOptions.Key.dates)
+        XCTAssertTrue(RenderOptions(defaults: defaults).dates)
         let options = RenderOptions(defaults: defaults)
         XCTAssertEqual(options.colours, .viridis)
         XCTAssertEqual(options.drag, .pan)
@@ -524,6 +527,63 @@ final class Tests: XCTestCase {
         XCTAssertNil(try plot("mjd,mag_lim,mag_err") { "\(50000 + $0).5,20.5,0.\($0 + 1)" })
         // Magnitudes, if there are both
         XCTAssertEqual(try plot("jd,flux,flux_err,mag,mag_err") { "\(2458000 + $0).25,5.5,0.5,10.\($0),0.02" }?.yLabel, "mag")
+    }
+
+    func testDates() throws {
+        let context = try XCTUnwrap(JSContext())
+        context.evaluateScript(PreviewPage.datesScript + "\nvar axis = dateAxis((2400000.5 - 2440587.5) * 86400, 86400)")
+        func run(_ script: String) -> String {
+            let result = context.evaluateScript(script)?.toString() ?? ""
+            XCTAssertNil(context.exception, script)
+            return result
+        }
+        func labels(_ low: Double, _ high: Double, _ count: Int = 6) -> String { run("axis.ticks(\(low), \(high), \(count)).ticks.map(function (t) { return t.label }).join()") }
+        XCTAssertEqual(run("axis.text(60000)"), "2023-02-25 00:00:00")
+        XCTAssertEqual(run("axis.text(51544.5)"), "2000-01-01 12:00:00")
+        XCTAssertEqual(run("axis.text(60000 - 0.4 / 86400)"), "2023-02-25 00:00:00")
+        XCTAssertEqual(run("dateAxis(-2440587.5 * 86400, 86400).text(2411508.5)"), "1890-05-21 00:00:00")
+        XCTAssertEqual(run("axis.text(1e9)"), "")
+        XCTAssertEqual(labels(11508, 61000), "1900,1950,2000")
+        XCTAssertEqual(labels(60000, 60300), "2023-03,2023-05,2023-07,2023-09,2023-11")
+        XCTAssertEqual(labels(60000, 60040), "2023-03-01,2023-03-11,2023-03-21,2023-04-01")
+        XCTAssertEqual(labels(60000, 60001), "2023-02-25,06:00,12:00,18:00,2023-02-26")
+        XCTAssertEqual(labels(60000.5, 60000.5 + 60.0 / 86400), "12:00:00,12:00:10,12:00:20,12:00:30,12:00:40,12:00:50,12:01:00")
+        XCTAssertTrue(labels(60000.5, 60000.5 + 1.0 / 86400, 5).hasPrefix("12:00:00.0,12:00:00.2,12:00:00.4"))
+        XCTAssertEqual(run("axis.ticks(60000, 60000 + 1e-9, 5)"), "null")
+        // The day is told once the ticks are of the time
+        XCTAssertEqual(run("axis.ticks(60000, 60300, 6).day"), "null")
+        XCTAssertEqual(run("axis.ticks(60000.1, 60000.2, 6).day"), "2023-02-25")
+        XCTAssertEqual(run("axis.ticks(60000.9, 60001.2, 6).day"), "2023-02-25 – 2023-02-26")
+        // Everywhere inside, in order, at the right places, and neither too many nor none
+        XCTAssertEqual(run("""
+            var wrong = [];
+            for (var length = 60000; length > 1e-4; length /= 1.37) [15000.123, 51543.9, 59999.77].forEach(function (low) {
+              var t = axis.ticks(low, low + length, 8).ticks;
+              if (t.length < 2 || t.length > 13 || t.some(function (one, i) {
+                return one.value < low || one.value > low + length || i && one.value <= t[i - 1].value || axis.text(one.value).indexOf(one.label.slice(0, 8)) < 0;
+              })) wrong.push(low + ' ' + length + ': ' + t.map(function (one) { return one.label; }));
+            });
+            wrong.join('; ')
+            """), "")
+    }
+
+    func testDatesOfFiles() throws {
+        func first(_ name: String, unit: String? = nil, _ first: Double, _ cards: [String] = []) -> Double? {
+            let column = FITSColumn(index: 1, name: name, format: "D", unit: unit, typeCode: 82, repeatCount: 1)
+            return DateAxis(column, FITSHeader(cards: cards.map { FITSCard($0) }), times: [.nan, first]).map { ($0.zero + first * $0.unit).rounded() }
+        }
+        // All of them are the start of 2023-02-25
+        let day = 1_677_283_200.0
+        XCTAssertEqual(first("mjd", 60000), day)
+        XCTAssertEqual(first("diaSource.midpointMjdTai", 60000), day)
+        XCTAssertEqual(first("hjd", 2_460_000.5), day)
+        XCTAssertEqual(first("btjd", 3000.5), day)
+        // By the header: TESS, Kepler in two parts, and X-rays in seconds
+        XCTAssertEqual(first("TIME", unit: "BJD - 2457000, days", 3000.5, ["BJDREFI =              2457000", "BJDREFF =                  0.0", "TIMEUNIT= 'd       '"]), day)
+        XCTAssertEqual(first("TIME", unit: "s", 86400, ["MJDREF  =              59999.0"]), day)
+        XCTAssertNil(first("jd", 8000))
+        XCTAssertNil(first("time", 100))
+        XCTAssertNil(first("mjd", -500_000))
     }
 
     func testBands() throws {
