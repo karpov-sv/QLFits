@@ -42,7 +42,7 @@ struct SettingsView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             Text("QLFits 4").font(.title2.bold())
-            Text("Select a FITS file in the Finder and press space. This app only has to stay installed; it does not need to run.")
+            Text("Select a FITS file or a VOTable in the Finder and press space. This app only has to stay installed; it does not need to run.")
                 .foregroundColor(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
 

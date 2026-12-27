@@ -32,6 +32,7 @@
 			<array>
 				<string>gov.nasa.gsfc.fits</string>
 				<string>io.github.karpov-sv.qlfits4.fits-other</string>
+				<string>net.ivoa.votable</string>
 				<!-- AstroImageJ exports types of its own, which win over the imported one -->
 				<string>astroimagej.fits</string>
 				<string>astroimagej.fit</string>

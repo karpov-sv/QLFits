@@ -448,6 +448,108 @@ final class Tests: XCTestCase {
         XCTAssertTrue(page(url).contains("<b>Exposure</b> 60.0 min<"))
     }
 
+    private func other(_ name: String, _ text: String) throws -> (file: FITSFile, columns: [String], rows: [[String]]) {
+        let url = directory.appendingPathComponent(name)
+        try Data(text.utf8).write(to: url)
+        let file = try FITSFile(url: url)
+        guard case .table(let count, let columns)? = file.hdus.last?.content else { throw FITSError("Not a table") }
+        return (file, columns.map { [$0.name, $0.format, $0.unit ?? ""].joined(separator: " ").trimmingCharacters(in: .whitespaces) },
+                (0..<count).map { row in columns.map { file.cellText($0, of: file.hdus.last!, row: row) } })
+    }
+
+    func testVOTables() throws {
+        // As astropy writes the same table
+        func file(_ data: String) -> String {
+            """
+            <?xml version="1.0"?><!-- <TABLE> --><VOTABLE xmlns:v="x"><RESOURCE><TABLE name="a &gt; b">
+            <FIELD datatype="long" name="SOURCE_ID"><DESCRIPTION>An  identifier &#181;</DESCRIPTION></FIELD><FIELD datatype="double" name="ra" unit="µdeg"/>
+            <FIELD datatype="double" name="dec" unit='deg'/><FIELD arraysize="6" datatype="unicodeChar" name="name"/>
+            <FIELD datatype="float" name="mag"/><FIELD datatype="bit" name="flag"/><FIELD arraysize="2" datatype="double" name="arr"/>
+            <DATA>\(data)</DATA></TABLE></RESOURCE></VOTABLE>
+            """
+        }
+        let binary = "QAAAAAAAAAFAJQAAAAAAAL/4AAAAAAAAAFYAZQBnAGEAIABBP8AAAAgAAAAAAAAAAD/wAAAAAAAAAAAAAAAAAAJAJgAAAAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAf8AAAABAAAAAAAAAAEAIAAAAAAAAAAAAAAAAAANAKIAAAAAAAEAIAAAAAAAAAHgALAAiAHkAIgAAQEAAAAhAEAAAAAAAAEAUAAAAAAAA"
+        let binary2 = "AEAAAAAAAAABQCUAAAAAAAC/+AAAAAAAAABWAGUAZwBhACAAQT/AAAAIAAAAAAAAAAA/8AAAAAAAAAgAAAAAAAAAAkAmAAAAAAAAQAAAAAAAAAAAAAAAAAAAAAAAAABAAAAAAEAAAAAAAAAAQAgAAAAAAAAAAAAAAAAAAANAKIAAAAAAAEAIAAAAAAAAAHgALAAiAHkAIgAAQEAAAAhAEAAAAAAAAEAUAAAAAAAA"
+        let text = "<TABLEDATA><TR><TD>4611686018427387905</TD><TD> 10.5 </TD><TD>-1.5</TD><TD>Vega A</TD><TD>1.5</TD><TD>1</TD><TD>0 1</TD></TR><v:TR><v:TD>2</v:TD><TD>11</TD><TD>2</TD><TD/><TD></TD><TD>0</TD><TD>2 3</TD></v:TR><TR><TD>3</TD><TD>12.25</TD><TD>3</TD><TD>x,&quot;<![CDATA[y\"]]></TD><TD>3</TD><TD>1</TD><TD>4 5</TD></TR></TABLEDATA>"
+        for (kind, data) in [("text", text), ("binary", "<BINARY><STREAM encoding=\"base64\">\(binary)</STREAM></BINARY>"),
+                             ("binary2", "<BINARY2><STREAM encoding='base64'>\n\(binary2)\n</STREAM></BINARY2>")] {
+            let table = try other("a.vot", file(data))
+            XCTAssertEqual(table.columns, ["SOURCE_ID long", "ra double µdeg", "dec double deg", "name unicodeChar[6]", "mag float", "flag bit", "arr double[2]"], kind)
+            XCTAssertEqual(table.rows.map { $0[0] }, ["4611686018427387905", "2", "3"], kind)
+            XCTAssertEqual(table.rows.map { Double($0[2]) }, [-1.5, 2, 3], kind)
+            XCTAssertEqual(table.rows.map { $0[3] }, ["Vega A", "-", "x,\"y\""], kind)
+            XCTAssertEqual(table.rows.map { $0[5] }, ["T", "F", "T"], kind)
+            let hdu = table.file.hdus[1]
+            guard case .table(_, let columns) = hdu.content else { return XCTFail(kind) }
+            XCTAssertEqual(try table.file.readColumn(columns[4], of: hdu, count: 3).map(\.isNaN), [false, true, false], kind)
+            XCTAssertEqual(try table.file.readColumn(columns[6], of: hdu, count: 6), [0, 1, 2, 3, 4, 5], kind)
+            XCTAssertEqual(columns[0].comment, "An identifier µ")
+            let html = page(table.file.url)
+            XCTAssertTrue(html.contains("<h2><b>a &gt; b</b> <span class=\"kind\">Table 3 rows × 7 columns"))
+            XCTAssertFalse(html.contains("PRIMARY") || html.contains("Header,"))
+        }
+        // Values of any length, and undefined integers with a number for them
+        let lists = try other("b.xml", "<VOTABLE><TABLE><FIELD name='n' datatype='int'><VALUES null='-1'/></FIELD><FIELD name='s' datatype='char' arraysize='*'/><FIELD name='v' datatype='short' arraysize='*'/><DATA><BINARY><STREAM encoding='base64'>/////wAAAAJhYgAAAAIAAQAC</STREAM></BINARY></DATA></TABLE></VOTABLE>")
+        XCTAssertEqual(lists.columns, ["n int", "s char[*]", "v short[*]"])
+        XCTAssertEqual(lists.rows, [["-", "ab", "[2]"]])
+    }
+
+    func testVOTableGraphs() throws {
+        let rows = (0..<50).map { "<TR><TD>\(4000 + 10 * $0)</TD><TD>\($0 % 7)</TD></TR>" }.joined()
+        func file(_ x: String, _ y: String) -> String { "<VOTABLE><TABLE><FIELD name='\(x)' datatype='double'/><FIELD name='\(y)' unit='mag' datatype='double'/><DATA><TABLEDATA>\(rows)</TABLEDATA></DATA></TABLE></VOTABLE>" }
+        for (x, y, kind) in [("wavelength", "flux", "Spectrum"), ("mjd", "mag", "Light curve")] {
+            let file = try other("a.vot", file(x, y)).file
+            XCTAssertEqual(file.plot(for: file.hdus[1])?.kind, kind)
+            XCTAssertEqual(file.plot(for: file.hdus[1])?.yLabel, y == "mag" ? "mag" : "flux, mag")
+            XCTAssertNotNil(Thumbnail(url: file.url, maximumSize: CGSize(width: 64, height: 64), scale: 1, options: RenderOptions()))
+        }
+    }
+
+    func testDamagedVOTables() throws {
+        func table(_ fields: String, _ data: String) -> String { "<VOTABLE><TABLE>\(fields)<DATA>\(data)</DATA></TABLE></VOTABLE>" }
+        let int = "<FIELD name='n' datatype='int'/>", stream = "<BINARY><STREAM encoding='base64'>AAAAAQAAAAI=</STREAM></BINARY>"
+        XCTAssertEqual(try other("a.vot", table(int, stream)).rows, [["1"], ["2"]])
+        for text in [
+            "<html></html>", "<VOTABLE><RESOURCE><INFO name='QUERY_STATUS' value='ERROR'>No</INFO></RESOURCE></VOTABLE>",
+            table(int, "<BINARY><STREAM encoding='base64'>AAAA</STREAM></BINARY>"), table("", stream),
+            // Of no size, too large, and out of place
+            table("<FIELD name='n' datatype='int' arraysize='0'/>", stream), table("<FIELD name='n' datatype='int' arraysize='-5'/>", stream),
+            table("<FIELD name='n' datatype='int' arraysize='99999999999x99999999999'/>", stream),
+            "<VOTABLE><TABLE>\(int)\(stream)</TABLE></VOTABLE>",
+        ] { XCTAssertThrowsError(try other("a.vot", text), text) }
+
+        // Rows with too few or too many cells, not closed, or empty
+        let uneven = "<TR><TD>1</TD></TR><TR><TD>2</TD><TD>3</TD><TD>4</TD></TR><TR></TR><TR><TD>5</TD><TR><TD>6</TD><TD>7</TD></TR>"
+        XCTAssertEqual(try other("a.vot", table(int + int, "<TABLEDATA>\(uneven)</TABLEDATA>")).rows, [["1", "-"], ["2", "3"], ["-", "-"], ["5", "-"], ["6", "7"]])
+
+        // The rows before the end are there
+        let whole = table(int + int, "<TABLEDATA><TR><TD>1</TD><TD>2</TD></TR><TR><TD>3</TD><TD>4</TD></TR></TABLEDATA>")
+        for length in [whole.range(of: "<TD>4")!, whole.range(of: "4</TD>")!] {
+            let cut = try other("a.vot", String(whole[..<length.lowerBound]))
+            XCTAssertEqual(cut.rows, [["1", "2"], ["3", "-"]])
+            XCTAssertNotNil(cut.file.problem)
+        }
+    }
+
+    func testLargeVOTables() throws {
+        let url = directory.appendingPathComponent("a.vot"), start = "<VOTABLE><TABLE><FIELD name='n' datatype='int'/><FIELD name='m' datatype='short'/><DATA>"
+        let bytes = Data((0..<100).flatMap { [0, 0, 0, UInt8($0), 0, 1] })
+        let text = (0..<100).map { "<TR><TD>\($0)</TD><TD>1</TD></TR>" }.joined()
+        for data in ["<TABLEDATA>\(text)</TABLEDATA>", "<BINARY><STREAM encoding='base64'>\(bytes.base64EncodedString(options: .lineLength64Characters))</STREAM></BINARY>"] {
+            let all = Data((start + data + "</DATA></TABLE></VOTABLE>").utf8)
+            try all.write(to: url)
+            XCTAssertEqual(try readOtherFormat(url)?.isCut, false)
+            // Wherever it is cut
+            for limit in (start.utf8.count + 60)..<(start.utf8.count + 260) {
+                let part = try XCTUnwrap(try readOtherFormat(url, limit: limit))
+                XCTAssertTrue(part.isCut)
+                let columns = try XCTUnwrap(part.tables.first?.columns)
+                XCTAssertEqual(columns[0].rowCount, columns[1].rowCount)
+                XCTAssertTrue((1..<60).contains(columns[0].rowCount), "\(limit)")
+            }
+        }
+    }
+
     func testLongStrings() throws {
         let url = try write {
             self.image($0, [4, 4], (0..<16).map(Double.init), ["LONGKEY = 'It''s a &' / first", "CONTINUE  'don''t / stop &' / second", "CONTINUE  'end'", "AFTER   = 'R&'", "OTHER   = 1"], &$1)

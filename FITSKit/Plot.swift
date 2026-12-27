@@ -271,6 +271,8 @@ extension FITSFile {
     }
 
     private static func label(_ name: String, unit: String?) -> String {
+        // Magnitudes are often in magnitudes
+        if unit?.lowercased() == name.lowercased() { return name }
         guard let unit = unit, !unit.isEmpty else { return name }
         return "\(name), \(Units.pretty(unit))"
     }

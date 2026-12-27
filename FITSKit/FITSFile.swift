@@ -28,6 +28,8 @@ public struct FITSColumn {
     public let name: String
     public let format: String
     public let unit: String?
+    /// What is in it, if the file tells.
+    var comment: String?
     let typeCode: Int32
     /// Number of elements in a cell; 0 for variable-length columns.
     public let repeatCount: Int
@@ -106,6 +108,11 @@ public final class FITSFile {
     private var anyNull: Int32 = 0
     private var fptr: UnsafeMutablePointer<fitsfile>?
     public let url: URL
+    /// Of a file of another format. The HDUs and their headers are then made up, the first one being empty.
+    private let tables: [NewTable]?
+    var isConverted: Bool { tables != nil }
+    /// Whether only the start of such a file was read.
+    let isCut: Bool
     /// The HDUs read, which may be fewer than `hduCount`.
     public private(set) var hdus: [FITSHDU] = []
     public private(set) var hduCount = 0
@@ -115,8 +122,15 @@ public final class FITSFile {
     public init(url: URL, maxHDUs: Int = .max) throws {
         self.url = url
         var status: Int32 = 0
-        // Unlike ffopen, this takes the path literally, with no [filter] syntax in it
-        ffdkopn(&fptr, url.path, READONLY, &status)
+        let other = try readOtherFormat(url)
+        (tables, isCut) = (other?.tables, other?.isCut ?? false)
+        if let tables = tables {
+            fptr = try makeFITS(tables)
+            problem = tables.lazy.compactMap(\.problem).first
+        } else {
+            // Unlike ffopen, this takes the path literally, with no [filter] syntax in it
+            ffdkopn(&fptr, url.path, READONLY, &status)
+        }
         guard status == 0 else { throw FITSError(status: status) }
 
         var total: Int32 = 0
@@ -194,16 +208,22 @@ public final class FITSFile {
         for i in stride(from: Int32(1), through: ncols, by: 1) {
             var code: Int32 = 0, repeats: Int64 = 0, width: Int64 = 0
             try check { ffeqtyll(fptr, i, &code, &repeats, &width, &$0) }
+            // As they were, since headers can have neither long texts nor other letters
+            let original = tables?[index - 1].columns[Int(i) - 1]
             columns.append(FITSColumn(
                 index: Int(i),
-                name: header.string("TTYPE\(i)") ?? "col\(i)",
-                format: header.string("TFORM\(i)") ?? "",
-                unit: header.string("TUNIT\(i)"),
+                name: original?.name ?? header.string("TTYPE\(i)") ?? "col\(i)",
+                format: original?.type ?? header.string("TFORM\(i)") ?? "",
+                unit: original.map { $0.unit } ?? header.string("TUNIT\(i)"),
+                comment: original?.comment,
                 typeCode: code,
                 repeatCount: code < 0 ? 0 : Int(repeats)))
         }
         return FITSHDU(index: index, header: header, content: .table(rows: Int(rows), columns: columns))
     }
+
+    /// The name of a table of another format.
+    func tableName(_ hdu: FITSHDU) -> String? { hdu.index > 0 ? tables?[hdu.index - 1].name : nil }
 
     // MARK: Data
 

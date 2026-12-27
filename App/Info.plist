@@ -51,6 +51,26 @@
 				</array>
 			</dict>
 		</dict>
+		<dict>
+			<key>UTTypeIdentifier</key>
+			<string>net.ivoa.votable</string>
+			<key>UTTypeDescription</key>
+			<string>VOTable</string>
+			<key>UTTypeReferenceURL</key>
+			<string>https://www.ivoa.net/documents/VOTable/</string>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.xml</string>
+			</array>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>vot</string>
+					<string>votable</string>
+				</array>
+			</dict>
+		</dict>
 	</array>
 	<key>UTExportedTypeDeclarations</key>
 	<array>

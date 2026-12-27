@@ -40,10 +40,13 @@ public struct PreviewPage {
             out += "<p class=\"problem\">The file is damaged or incomplete: \(escapeHTML(problem))</p>"
         }
         var images = 0, pixelBudget = options.interactivePixels
+        if file.isCut { out += "<p class=\"note\">This is a large file, and only the start of it is shown.</p>" }
         let hasPictures = file.hdus.contains(where: \.hasData)
-        for hdu in file.hdus { out += section(file, hdu, images: &images, pixelBudget: &pixelBudget, limitHeader: hasPictures) }
+        // What was made up is not shown
+        for hdu in file.hdus where !file.isConverted || hdu.index > 0 { out += section(file, hdu, images: &images, pixelBudget: &pixelBudget, limitHeader: hasPictures) }
+        let made = file.isConverted ? 1 : 0
         if file.hduCount > file.hdus.count, file.problem == nil {
-            out += "<p class=\"note\">Only the first \(file.hdus.count) of \(file.hduCount) HDUs are shown.</p>"
+            out += "<p class=\"note\">Only the first \(file.hdus.count - made) of \(file.hduCount - made) \(file.isConverted ? "tables" : "HDUs") are shown.</p>"
         }
         return out
     }
@@ -100,14 +103,20 @@ public struct PreviewPage {
                 }
             }
         case .table(let rows, let columns):
-            kind = "Table \(rows) rows × \(columns.count) columns"
+            // The last table is the one that was not read to its end
+            let count = file.isCut && hdu.index == file.hduCount - 1 ? "more than \(rows)" : "\(rows)"
+            kind = "Table \(count) rows × \(columns.count) columns"
             if let plot = file.plot(for: hdu) {
-                kind = "\(plot.kind), table of \(rows) rows × \(columns.count) columns"
+                kind = "\(plot.kind), table of \(count) rows × \(columns.count) columns"
                 (content, notes) = graph(plot)
             }
             content += notes.isEmpty ? "" : note(notes)
             notes = []
             content += table(file, hdu, rows: rows, columns: columns)
+        }
+
+        if file.isConverted {
+            return "<section><h2><b>\(escapeHTML(file.tableName(hdu) ?? ""))</b> <span class=\"kind\">\(kind)</span></h2>\n\(content)</section>"
         }
 
         let isOpen = options.expandHeaders || content.isEmpty
@@ -217,16 +226,18 @@ public struct PreviewPage {
     }
 
     private func table(_ file: FITSFile, _ hdu: FITSHDU, rows: Int, columns: [FITSColumn]) -> String {
-        let shownRows = min(rows, 5), shownColumns = columns.prefix(200)
-        var out = "<details><summary>Columns\(shownRows > 0 ? " and first rows" : "")</summary><div class=\"scroll\"><table class=\"data\">"
-        out += "<tr><th>Name<th>Format<th>Unit" + (0..<shownRows).map { "<th>\($0 + 1)" }.joined() + "</tr>"
+        let shownRows = min(rows, file.isConverted ? 20 : 5), shownColumns = columns.prefix(200)
+        let hasComments = shownColumns.contains { $0.comment?.isEmpty == false }
+        // There is no header to look at instead
+        var out = "<details\(file.isConverted ? " open" : "")><summary>Columns\(shownRows > 0 ? " and first rows" : "")</summary><div class=\"scroll\"><table class=\"data\">"
+        out += "<tr><th>Name<th>Format<th>Unit" + (hasComments ? "<th>Description" : "") + (0..<shownRows).map { "<th>\($0 + 1)" }.joined() + "</tr>"
         for column in shownColumns {
             let cells = (0..<shownRows).map { row -> String in
                 let text = file.cellText(column, of: hdu, row: row)
                 return "<td>\(escapeHTML(text.count > 40 ? text.prefix(40) + "…" : text))"
             }
             out += "<tr><td class=\"key\">\(escapeHTML(column.name))<td>\(escapeHTML(column.format))"
-                + "<td>\(escapeHTML(column.unit ?? ""))\(cells.joined())</tr>"
+                + "<td>\(escapeHTML(column.unit ?? ""))\(hasComments ? "<td class=\"comment\"><div title=\"\(escapeHTML(column.comment ?? ""))\">\(escapeHTML(column.comment ?? ""))</div>" : "")\(cells.joined())</tr>"
         }
         out += "</table></div>"
         if columns.count > shownColumns.count { out += note(["\(columns.count - shownColumns.count) more columns"]) }
@@ -302,7 +313,7 @@ public struct PreviewPage {
     table { border-collapse: collapse; font: 11px/1.45 ui-monospace, Menlo, monospace; margin: 0 10px 10px; }
     td, th { padding: 0 12px 0 0; text-align: left; vertical-align: top; } th { color: var(--dim); font-weight: normal; }
     .limited { max-height: 300px; overflow-y: auto; }
-    .scroll { overflow-x: auto; } table.data td { white-space: nowrap; }
+    .scroll { overflow-x: auto; } table.data td { white-space: nowrap; } table.data .comment div { max-width: 260px; overflow: hidden; text-overflow: ellipsis; }
     .key { color: var(--key); white-space: nowrap; } .value { overflow-wrap: anywhere; min-width: 8em; }
     .comment { color: var(--dim); } .text { white-space: pre-wrap; }
     """
