@@ -20,6 +20,7 @@ This is a rewrite of [QLFits](https://github.com/onekiloparsec/QLFits) by Cédri
 - X-ray (PHA) spectra, and light curves, with a colour for each filter
 - Columns and first rows of tables
 - VOTable, Parquet and Avro files, with the descriptions of their columns, and the same spectra and light curves
+- Alerts of ZTF and Rubin, with their light curves, including the forced photometry and the limits, and their cutouts
 
 Graphs show the values under the cursor. Drag to zoom, sideways for a range in wavelength or diagonally for a box, or pinch, and double-click to return. To move around, switch dragging to **Pan**, or hold Shift. Buttons above toggle the grid and the markers of common spectral lines, by groups or all at once, which may be shifted by a velocity or a redshift. Their wavelengths are those in vacuum if the file is known to use it, as SDSS does, and in air otherwise.
 

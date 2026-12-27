@@ -26,7 +26,7 @@ final class NewColumn {
     /// All the cells of a column take as much as the longest one, and only the start of a text is shown.
     private static let longestText = 200
     /// Of a list of them, which takes only as much place as it needs.
-    private static let longestTexts = 200
+    private static let longestTexts = 28_000
 
     let name: String
     let unit: String?

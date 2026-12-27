@@ -760,6 +760,65 @@ final class Tests: XCTestCase {
         try checkDamaged(alerts.url, alerts.data)
     }
 
+    func testAlerts() throws {
+        // Written by fastavro: an alert as those of ZTF, one with nothing before it, and the two in one file
+        let one = try binary("one.avro", "T2JqAQQUYXZyby5jb2RlYw5kZWZsYXRlFmF2cm8uc2NoZW1huA97InR5cGUiOiAicmVjb3JkIiwgIm5hbWUiOiAiYWxlcnQiLCAiZmllbGRzIjogW3sibmFtZSI6ICJvYmplY3RJZCIsICJ0eXBlIjogInN0cmluZyJ9LCB7Im5hbWUiOiAiY2FuZGlkYXRlIiwgInR5cGUiOiB7InR5cGUiOiAicmVjb3JkIiwgIm5hbWUiOiAiZGV0IiwgImZpZWxkcyI6IFt7Im5hbWUiOiAiamQiLCAidHlwZSI6ICJkb3VibGUifSwgeyJuYW1lIjogImZpZCIsICJ0eXBlIjogImludCJ9LCB7Im5hbWUiOiAiZGlmZm1hZ2xpbSIsICJ0eXBlIjogWyJudWxsIiwgImZsb2F0Il19LCB7Im5hbWUiOiAibWFncHNmIiwgInR5cGUiOiBbIm51bGwiLCAiZmxvYXQiXX1dfX0sIHsibmFtZSI6ICJwcnZfY2FuZGlkYXRlcyIsICJ0eXBlIjogWyJudWxsIiwgeyJ0eXBlIjogImFycmF5IiwgIml0ZW1zIjogImRldCJ9XX0sIHsibmFtZSI6ICJmcF9oaXN0cyIsICJ0eXBlIjogWyJudWxsIiwgeyJ0eXBlIjogImFycmF5IiwgIml0ZW1zIjogeyJ0eXBlIjogInJlY29yZCIsICJuYW1lIjogImZwIiwgImZpZWxkcyI6IFt7Im5hbWUiOiAiamQiLCAidHlwZSI6ICJkb3VibGUifSwgeyJuYW1lIjogImZpZCIsICJ0eXBlIjogImludCJ9LCB7Im5hbWUiOiAiZm9yY2VkaWZmaW1mbHV4IiwgInR5cGUiOiAiZG91YmxlIn0sIHsibmFtZSI6ICJmb3JjZWRpZmZpbWZsdXh1bmMiLCAidHlwZSI6ICJkb3VibGUifSwgeyJuYW1lIjogIm1hZ3pwc2NpIiwgInR5cGUiOiAiZG91YmxlIn1dfX1dfSwgeyJuYW1lIjogImN1dG91dFNjaWVuY2UiLCAidHlwZSI6IFsibnVsbCIsIHsidHlwZSI6ICJyZWNvcmQiLCAibmFtZSI6ICJjdXQiLCAiZmllbGRzIjogW3sibmFtZSI6ICJmaWxlTmFtZSIsICJ0eXBlIjogInN0cmluZyJ9LCB7Im5hbWUiOiAic3RhbXBEYXRhIiwgInR5cGUiOiAiYnl0ZXMifV19XX0sIHsibmFtZSI6ICJjdXRvdXRUZW1wbGF0ZSIsICJ0eXBlIjogWyJudWxsIiwgImN1dCJdfSwgeyJuYW1lIjogIm90aGVyIiwgInR5cGUiOiAiYnl0ZXMifV19ADAxMjM0NTY3ODlhYmNkZWYC0gUTigpxMzIrSS0uYWBgOLDimJMjCxMDwxJHIDHBkYkNJLgEKMgE5C8ACc5wBAo5LIWrYwCpWIqsbYojAxMHSBgkysQABpEOEFoFSls6wE2BCHywx6ZgGQEFB+AKPmT+OIBMgxUwCSXqpWWWFOulV71jlO8GO4qB6f/bcxs5Gxx4HC72TGLVscn+KLKeYwVH+kOLvkcafc9uzm9NSvwor7Lkl8otC37Hrdd6XOVf58zMPfut65Tte9+3WYH5/6pva+dXXT097/e7/QZfuRgYGv5nmQnqZ176dH3vckuQcxyOcfoZVQs3iAGt40kCu6EhKtjTN8DHVUHBVgELCMEmiB84eYYEeEZgNU/X2Ih08/wcIzyDFXC4j1zzDHGYZ0ymeUbUc5+rnwvpmkbBKBgFo2AUjIJRMApGAd2AA7Bh77AAiBuAGNj6B3UA7BsYRsEoGAWjYBSMglEwCkbBKBgFWIAEdAC6JCMzLx0AMDEyMzQ1Njc4OWFiY2RlZg==")
+        let alone = try binary("alone.avro", "T2JqAQQUYXZyby5jb2RlYw5kZWZsYXRlFmF2cm8uc2NoZW1huA97InR5cGUiOiAicmVjb3JkIiwgIm5hbWUiOiAiYWxlcnQiLCAiZmllbGRzIjogW3sibmFtZSI6ICJvYmplY3RJZCIsICJ0eXBlIjogInN0cmluZyJ9LCB7Im5hbWUiOiAiY2FuZGlkYXRlIiwgInR5cGUiOiB7InR5cGUiOiAicmVjb3JkIiwgIm5hbWUiOiAiZGV0IiwgImZpZWxkcyI6IFt7Im5hbWUiOiAiamQiLCAidHlwZSI6ICJkb3VibGUifSwgeyJuYW1lIjogImZpZCIsICJ0eXBlIjogImludCJ9LCB7Im5hbWUiOiAiZGlmZm1hZ2xpbSIsICJ0eXBlIjogWyJudWxsIiwgImZsb2F0Il19LCB7Im5hbWUiOiAibWFncHNmIiwgInR5cGUiOiBbIm51bGwiLCAiZmxvYXQiXX1dfX0sIHsibmFtZSI6ICJwcnZfY2FuZGlkYXRlcyIsICJ0eXBlIjogWyJudWxsIiwgeyJ0eXBlIjogImFycmF5IiwgIml0ZW1zIjogImRldCJ9XX0sIHsibmFtZSI6ICJmcF9oaXN0cyIsICJ0eXBlIjogWyJudWxsIiwgeyJ0eXBlIjogImFycmF5IiwgIml0ZW1zIjogeyJ0eXBlIjogInJlY29yZCIsICJuYW1lIjogImZwIiwgImZpZWxkcyI6IFt7Im5hbWUiOiAiamQiLCAidHlwZSI6ICJkb3VibGUifSwgeyJuYW1lIjogImZpZCIsICJ0eXBlIjogImludCJ9LCB7Im5hbWUiOiAiZm9yY2VkaWZmaW1mbHV4IiwgInR5cGUiOiAiZG91YmxlIn0sIHsibmFtZSI6ICJmb3JjZWRpZmZpbWZsdXh1bmMiLCAidHlwZSI6ICJkb3VibGUifSwgeyJuYW1lIjogIm1hZ3pwc2NpIiwgInR5cGUiOiAiZG91YmxlIn1dfX1dfSwgeyJuYW1lIjogImN1dG91dFNjaWVuY2UiLCAidHlwZSI6IFsibnVsbCIsIHsidHlwZSI6ICJyZWNvcmQiLCAibmFtZSI6ICJjdXQiLCAiZmllbGRzIjogW3sibmFtZSI6ICJmaWxlTmFtZSIsICJ0eXBlIjogInN0cmluZyJ9LCB7Im5hbWUiOiAic3RhbXBEYXRhIiwgInR5cGUiOiAiYnl0ZXMifV19XX0sIHsibmFtZSI6ICJjdXRvdXRUZW1wbGF0ZSIsICJ0eXBlIjogWyJudWxsIiwgImN1dCJdfSwgeyJuYW1lIjogIm90aGVyIiwgInR5cGUiOiAiYnl0ZXMifV19ADAxMjM0NTY3ODlhYmNkZWYCvgRjy0stZ2BgOLDimJMjCxMDwxJHIDHBkYGBSShRLy2zpFgvveodo3w3BwMIMP1/e24jZ4MDj8PFnkmsOjbZH0XWc6zgSH9o0fdIo+/ZzfmtSYkf5VWW/FK5ZcHvuPVaj6v865yZuWe/dZ2yfe/7Nisw/1/1be38qqun5/1+t9/gKxcDQ8P/LDNB/cxLn67vXW7JArTD4Rinn1G1cIMY0DqeJLAbGqKCPX0DfFwVFGwVsIAQbIL4gZNnSIBnBFbzdI2NSDfPzzHCM1gBh/vINc8Qh3nGZJpnRD33ufq5kK5pFIyCUTAKRsEoGAWjYBTQDTgcADasFwBxAxA7ADGwoW3fwDAKRsEoGAWjYBSMglEwCkbBKMACJKAD0CUZmXnpADAxMjM0NTY3ODlhYmNkZWY=")
+        let two = try binary("two.avro", "T2JqAQQUYXZyby5jb2RlYw5kZWZsYXRlFmF2cm8uc2NoZW1huA97InR5cGUiOiAicmVjb3JkIiwgIm5hbWUiOiAiYWxlcnQiLCAiZmllbGRzIjogW3sibmFtZSI6ICJvYmplY3RJZCIsICJ0eXBlIjogInN0cmluZyJ9LCB7Im5hbWUiOiAiY2FuZGlkYXRlIiwgInR5cGUiOiB7InR5cGUiOiAicmVjb3JkIiwgIm5hbWUiOiAiZGV0IiwgImZpZWxkcyI6IFt7Im5hbWUiOiAiamQiLCAidHlwZSI6ICJkb3VibGUifSwgeyJuYW1lIjogImZpZCIsICJ0eXBlIjogImludCJ9LCB7Im5hbWUiOiAiZGlmZm1hZ2xpbSIsICJ0eXBlIjogWyJudWxsIiwgImZsb2F0Il19LCB7Im5hbWUiOiAibWFncHNmIiwgInR5cGUiOiBbIm51bGwiLCAiZmxvYXQiXX1dfX0sIHsibmFtZSI6ICJwcnZfY2FuZGlkYXRlcyIsICJ0eXBlIjogWyJudWxsIiwgeyJ0eXBlIjogImFycmF5IiwgIml0ZW1zIjogImRldCJ9XX0sIHsibmFtZSI6ICJmcF9oaXN0cyIsICJ0eXBlIjogWyJudWxsIiwgeyJ0eXBlIjogImFycmF5IiwgIml0ZW1zIjogeyJ0eXBlIjogInJlY29yZCIsICJuYW1lIjogImZwIiwgImZpZWxkcyI6IFt7Im5hbWUiOiAiamQiLCAidHlwZSI6ICJkb3VibGUifSwgeyJuYW1lIjogImZpZCIsICJ0eXBlIjogImludCJ9LCB7Im5hbWUiOiAiZm9yY2VkaWZmaW1mbHV4IiwgInR5cGUiOiAiZG91YmxlIn0sIHsibmFtZSI6ICJmb3JjZWRpZmZpbWZsdXh1bmMiLCAidHlwZSI6ICJkb3VibGUifSwgeyJuYW1lIjogIm1hZ3pwc2NpIiwgInR5cGUiOiAiZG91YmxlIn1dfX1dfSwgeyJuYW1lIjogImN1dG91dFNjaWVuY2UiLCAidHlwZSI6IFsibnVsbCIsIHsidHlwZSI6ICJyZWNvcmQiLCAibmFtZSI6ICJjdXQiLCAiZmllbGRzIjogW3sibmFtZSI6ICJmaWxlTmFtZSIsICJ0eXBlIjogInN0cmluZyJ9LCB7Im5hbWUiOiAic3RhbXBEYXRhIiwgInR5cGUiOiAiYnl0ZXMifV19XX0sIHsibmFtZSI6ICJjdXRvdXRUZW1wbGF0ZSIsICJ0eXBlIjogWyJudWxsIiwgImN1dCJdfSwgeyJuYW1lIjogIm90aGVyIiwgInR5cGUiOiAiYnl0ZXMifV19ADAxMjM0NTY3ODlhYmNkZWYEygZjy0stZ2BgOLDimJMjCxMDwxJHIDHBkYGBSShRLy2zpFgvveodo3w3BwMIMP1/e24jZ4MDj8PFnkmsOjbZH0XWc6zgSH9o0fdIo+/ZzfmtSYkf5VWW/FK5ZcHvuPVaj6v865yZuWe/dZ2yfe/7Nisw/1/1be38qqun5/1+t9/gKxcDQ8P/LDNB/cxLn67vXW7JArTD4Rinn1G1cIMY0DqeJLAbGqKCPX0DfFwVFGwVsIAQbIL4gZNnSIBnBFbzdI2NSDfPzzHCM1gBh/vINc8Qh3nGZJpnRD33ufq5kK5pFIyCUTAKRsEoGAWjYBTQDTgcADasFwBxAxA7ADGwoW3fwDAKRsEoGAWjYBSMglEwCkbBKMACJKAD0CUZmXnpQlEhbkZmJanFJQyYI+dMbCDBJUBBJiB/AUhwhiNQyGEpXB3IwANLkbVNcWRgAo+wg0SZIFZGOkBoFSht6QA3BSLwwR6bgmUEFByAK/iQ+eMAMg1WMDrsTwoYHfYfBaNgFIyCUTAKRsEoGAWDCYwO+4+CUTAKRsEoGAWjYBSMglFAPEAZ9gcAMDEyMzQ1Njc4OWFiY2RlZg==")
+        func plot(_ url: URL) throws -> Plot {
+            let file = try FITSFile(url: url)
+            return try XCTUnwrap(file.plot(for: file.hdus[1]))
+        }
+        let all = try plot(one.url)
+        XCTAssertEqual([all.kind, all.xLabel, all.yLabel], ["Light curve", "jd", "magpsf"])
+        XCTAssertTrue(all.invertedY && all.dates != nil && !all.isOfFirstRow)
+        XCTAssertEqual(all.series.map(\.mark), [.limit, .forced, .detection, .detection, .current])
+        XCTAssertEqual(all.series.map(\.band), ["r", "g", "g", "r", "r"])
+        XCTAssertEqual(all.series.map(\.colour), [.red, .green, .green, .red, .red])
+        // The limit of the detections stays, and is not there twice. What could not be measured is left out
+        XCTAssertEqual(all.series.map { $0.x.map { $0 - 2461000.5 } }, [[2, 4], [1.5], [1], [3, 9], [9]])
+        XCTAssertEqual(all.series[0].y[0], 20.5)
+        XCTAssertEqual(all.series[0].y[1], 25 - 2.5 * log10(50), accuracy: 1e-9)
+        XCTAssertEqual(all.series[1].y[0], 20, accuracy: 1e-9)
+        XCTAssertEqual(all.series[3].y, [18.5, 18])
+
+        let first = try plot(two.url)
+        XCTAssertTrue(first.isOfFirstRow)
+        XCTAssertEqual(first.series.map(\.mark), [.detection, .current])
+
+        let file = try FITSFile(url: one.url), cutouts = file.cutouts(file.hdus[1], row: 0)
+        XCTAssertEqual(cutouts.map(\.name), ["cutoutScience", "cutoutTemplate"])
+        XCTAssertEqual(cutouts.map(\.plane.pixels), [[1, 2, 3, 4, 5, 6], [6, 5, 4, 3, 2, 1]])
+
+        let html = page(one.url)
+        XCTAssertEqual(html.components(separatedBy: "<figure>").count, 3)
+        for part in ["Light curve, table of 1 row ×", "class=\"marks limit b2\"", "class=\"marks current b2\"", "</i>g <small>1</small>", "</i>r <small>2</small>",
+                     "◯ this alert<", "○ forced photometry <small>1</small>", "▽ limits <small>2</small>"] {
+            XCTAssertTrue(html.contains(part), part)
+        }
+        XCTAssertFalse(html.contains("of the first row"))
+        XCTAssertTrue(page(two.url).contains("the light curve and the cutouts are of the first row"))
+
+        // The light curve, the image if there is a single point, and nothing for a table of many
+        func aspect(_ url: URL) -> CGFloat? { Thumbnail(url: url, maximumSize: CGSize(width: 120, height: 120), scale: 1, options: RenderOptions()).map { $0.size.width / $0.size.height } }
+        XCTAssertEqual(try XCTUnwrap(aspect(one.url)), 4 / 3, accuracy: 0.01)
+        XCTAssertEqual(try XCTUnwrap(aspect(alone.url)), 3 / 2, accuracy: 0.01)
+        XCTAssertNil(aspect(two.url))
+        try checkDamaged(one.url, one.data)
+    }
+
+    func testNamesOfAlerts() throws {
+        func columns(_ names: String...) -> [FITSColumn] {
+            names.enumerated().map { FITSColumn(index: $0.offset + 1, name: $0.element, format: "1QD", unit: nil, typeCode: -82, repeatCount: 0) }
+        }
+        let rubin = columns("a.time", "s.timeProcessedMjdTai", "s.midpointMjdTai", "s.apFlux", "s.apFluxErr", "s.psfFlux", "s.psfFluxErr", "f.psfFluxErr")
+        XCTAssertEqual(FITSColumn.lightCurve(in: rubin).map { [$0.x.name, $0.y.name] }, ["s.midpointMjdTai", "s.psfFlux"])
+        let forced = columns("prvDiaSources.midpointMjdTai", "prvDiaSources.psfFlux", "prvDiaForcedSources.midpointMjdTai", "prvDiaForcedSources.psfFlux")
+        XCTAssertEqual(forced[1].forced(in: forced)?.name, "prvDiaForcedSources.psfFlux")
+        XCTAssertNil(forced[1].limits(in: forced))
+        XCTAssertNil(FITSColumn.lightCurve(in: columns("a.jd", "b.flux", "a.fluxErr")))
+    }
+
     func testLongTextsOfVariableLength() throws {
         let texts = ["short", "", String(repeating: "x", count: 5000), "y"]
         let url = try write {

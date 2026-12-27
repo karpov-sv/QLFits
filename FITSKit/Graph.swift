@@ -257,6 +257,16 @@ public struct Graph {
         return out + "<text x=\"430\" y=\"33\" text-anchor=\"middle\">\(escapeHTML(axis.label.text))</text></svg>"
     }
 
+    /// How a point is drawn, starting from a place next to it.
+    static func shape(_ mark: Plot.Mark?) -> (dx: CGFloat, dy: CGFloat, path: String, isDot: Bool) {
+        switch mark {
+        case nil, .detection: return (0, 0, "h0", true)
+        case .forced: return (-2.5, 0, "a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0-5 0", false)
+        case .limit: return (-3, -2, "h6l-3 5z", false)
+        case .current: return (-6, 0, "a6 6 0 1 0 12 0a6 6 0 1 0-12 0", false)
+        }
+    }
+
     /// Colours come from the classes of the surrounding page, to follow its light or dark look.
     public func svg() -> String {
         func n(_ value: CGFloat) -> String { String(format: "%.1f", value) }
@@ -277,8 +287,9 @@ public struct Graph {
         for (i, pieces) in lines.enumerated() {
             if plot.style == .points {
                 let kind = plot.series[i].isFlagged ? " flagged" : plot.series[i].colour.map { " b\($0.rawValue)" } ?? ""
-                let dots = pieces.joined().map { "M\(n($0.x)) \(n($0.y))h0" }.joined()
-                out += "<path class=\"dots\(kind)\" d=\"\(dots)\"/>"
+                let mark = plot.series[i].mark, shape = Self.shape(mark)
+                let dots = pieces.joined().map { "M\(n($0.x + shape.dx)) \(n($0.y + shape.dy))\(shape.path)" }.joined()
+                out += "<path class=\"\(shape.isDot ? "dots" : "marks")\(mark.map { " \($0.rawValue)" } ?? "")\(kind)\" d=\"\(dots)\"/>"
             } else {
                 for line in pieces { out += "<polyline class=\"line\(i % 2)\" points=\"\(path(line))\"/>" }
             }
@@ -310,11 +321,12 @@ public struct Graph {
 
         for (i, pieces) in lines.enumerated() {
             // Dimmed points would only be noise at this size
-            if plot.series[i].isFlagged { continue }
+            if plot.series[i].isFlagged || plot.series[i].mark == .current { continue }
             let color = plot.series[i].colour?.cgColor ?? (plot.style == .points ? colors[0] : colors[i % 2])
             if plot.style == .points {
                 context.setFillColor(color)
-                let r = lineWidth
+                // Alerts have few of them
+                let r = plot.series[i].mark == .detection ? 2 * lineWidth : lineWidth
                 for p in pieces.joined() { context.fillEllipse(in: CGRect(x: p.x - r, y: p.y - r, width: 2 * r, height: 2 * r)) }
             } else {
                 context.setStrokeColor(color)

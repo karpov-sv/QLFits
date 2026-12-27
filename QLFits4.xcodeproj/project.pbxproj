@@ -99,6 +99,7 @@
 		D3FF6F1C3AAB48BBE10380D6 /* main.swift in Sources */ = {isa = PBXBuildFile; fileRef = E558EAB3AAA6ED9C5D435B66 /* main.swift */; };
 		DD4571D41E0FCADF3E754E06 /* fits_hcompress.c in Sources */ = {isa = PBXBuildFile; fileRef = A58AB70AC5880CA8845DBBB3 /* fits_hcompress.c */; };
 		E5A8FA7502C6E4574C5CC900 /* histo.c in Sources */ = {isa = PBXBuildFile; fileRef = B8B8921E490B51D8CF42FFF9 /* histo.c */; };
+		E7232E7C0ACEB0816F142540 /* Alerts.swift in Sources */ = {isa = PBXBuildFile; fileRef = C7404EFAC62F3B2A8BB90981 /* Alerts.swift */; };
 		EA24CD935F83C365859BACBC /* eval_y.c in Sources */ = {isa = PBXBuildFile; fileRef = 324F2E3A9023B32AEB11E338 /* eval_y.c */; };
 		EBB679A4082B84B025787499 /* Thumbnail.swift in Sources */ = {isa = PBXBuildFile; fileRef = 38EA41BB76D59C598BD76124 /* Thumbnail.swift */; };
 		F1775F7515B73B4751CF3ABC /* getcolsb.c in Sources */ = {isa = PBXBuildFile; fileRef = 23DA81DD7BD9AA038B0A51FE /* getcolsb.c */; };
@@ -269,6 +270,7 @@
 		C28452EDFCCB278DA996EE2B /* getcoll.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = getcoll.c; sourceTree = "<group>"; };
 		C523FCAD79490F08369F38FC /* getcolb.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = getcolb.c; sourceTree = "<group>"; };
 		C6F1181437AB8B330BE1EAF1 /* getkey.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = getkey.c; sourceTree = "<group>"; };
+		C7404EFAC62F3B2A8BB90981 /* Alerts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Alerts.swift; sourceTree = "<group>"; };
 		C9DABE067E80E415D8E5A2B7 /* fitscore.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = fitscore.c; sourceTree = "<group>"; };
 		CB25E1F31D51E210B0A8D5BD /* putcolk.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = putcolk.c; sourceTree = "<group>"; };
 		D07F4F9ABAC3865E07F700DF /* checksum.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = checksum.c; sourceTree = "<group>"; };
@@ -380,6 +382,7 @@
 		27246609D58FBAA8F9157E1D /* FITSKit */ = {
 			isa = PBXGroup;
 			children = (
+				C7404EFAC62F3B2A8BB90981 /* Alerts.swift */,
 				8EB1252349DC28EA4684CF84 /* Avro.swift */,
 				B8A8578E8678251D96466ED1 /* Bands.swift */,
 				64134B5184E9B56F71690957 /* Colormap.swift */,
@@ -869,6 +872,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				E7232E7C0ACEB0816F142540 /* Alerts.swift in Sources */,
 				7C9EDD6BC803AE203C602C6C /* Avro.swift in Sources */,
 				2DC1D922CF7A392B5A1D5E83 /* Bands.swift in Sources */,
 				8D06A6BB44885C89124937A3 /* Colormap.swift in Sources */,

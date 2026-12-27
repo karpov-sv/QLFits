@@ -104,10 +104,18 @@ public struct PreviewPage {
         case .table(let rows, let columns):
             let original = file.original(hdu), isCut = original?.isCut == true, hidden = original?.hiddenColumns ?? 0
             let count = original?.totalRows.map(String.init) ?? (isCut ? "more than \(rows)" : "\(rows)")
-            kind = "Table \(count) rows × \(columns.count + hidden) columns"
+            let size = count == "1" ? "1 row" : "\(count) rows"
+            var isOfFirst = false
+            kind = "Table \(size) × \(columns.count + hidden) columns"
             if let plot = file.plot(for: hdu) {
-                kind = "\(plot.kind), table of \(count) rows × \(columns.count + hidden) columns"
+                kind = "\(plot.kind), table of \(size) × \(columns.count + hidden) columns"
                 (content, notes) = graph(plot)
+                isOfFirst = plot.isOfFirstRow
+            }
+            let images = cutouts(file.cutouts(hdu, row: 0), of: hdu)
+            content += images
+            if rows > 1, isOfFirst || !images.isEmpty {
+                notes.append((isOfFirst ? images.isEmpty ? "the light curve is" : "the light curve and the cutouts are" : "the cutouts are") + " of the first row")
             }
             if isCut { notes.append("only the first \(rows) rows are read, as the table is large") }
             content += notes.isEmpty ? "" : note(notes)
@@ -141,10 +149,33 @@ public struct PreviewPage {
         return (html, plot.notes + (graph.isClipped ? ["outlying points are cut off"] : []))
     }
 
-    /// The bands of a light curve, with how many points there are in each.
+    /// The small images of an alert, side by side.
+    private func cutouts(_ cutouts: [FITSFile.Cutout], of hdu: FITSHDU) -> String {
+        let images = cutouts.enumerated().compactMap { i, cutout -> String? in
+            let plane = cutout.plane
+            guard let image = plane.cgImage(interval: options.interval, stretch: options.stretch, inverted: options.inverted, colours: options.colours),
+                  let png = pngData(image) else { return nil }
+            let source = attach(png, "hdu\(hdu.index)cutout\(i).png")
+            return "<figure><img src=\"\(source)\" width=\"\(plane.width)\" height=\"\(plane.height)\"><figcaption>\(escapeHTML(cutout.name))</figcaption></figure>"
+        }
+        return images.isEmpty ? "" : "<div class=\"cutouts\">\(images.joined())</div>"
+    }
+
+    /// The bands of a light curve, with how many points there are in each, and what the marks of an alert mean.
     private func legend(_ plot: Plot) -> String {
-        let names = plot.series.compactMap { series in
-            series.band.flatMap { band in series.colour.map { "<span><i class=\"b\($0.rawValue)\"></i>\(escapeHTML(GraphData.bandName(band))) <small>\(series.x.count)</small></span>" } }
+        // Some of the bands of an alert may have no detections
+        var bands: [(name: String, colour: BandColour, count: Int)] = []
+        for series in plot.series {
+            guard let band = series.band, let colour = series.colour else { continue }
+            let count = series.mark == nil || series.mark == .detection ? series.x.count : 0
+            if let i = bands.firstIndex(where: { $0.name == band }) { bands[i].count += count } else { bands.append((band, colour, count)) }
+        }
+        let order = RowBands(bands.map(\.name))?.names ?? []
+        bands.sort { order.firstIndex(of: $0.name) ?? 0 < order.firstIndex(of: $1.name) ?? 0 }
+        var names = bands.map { "<span><i class=\"b\($0.colour.rawValue)\"></i>\(escapeHTML(GraphData.bandName($0.name))) <small>\($0.count)</small></span>" }
+        for (mark, sign, title) in [(Plot.Mark.current, "◯", "this alert"), (.forced, "○", "forced photometry"), (.limit, "▽", "limits")] {
+            let count = plot.series.filter { $0.mark == mark }.reduce(0) { $0 + $1.x.count }
+            if count > 0 { names.append("<span>\(sign) \(title)\(mark == .current ? "" : " <small>\(count)</small>")</span>") }
         }
         return names.isEmpty ? "" : "<p class=\"legend\">\(names.joined())</p>"
     }
@@ -308,6 +339,10 @@ public struct PreviewPage {
     .dots { fill: none; stroke: var(--band-colour, var(--plot0)); stroke-width: 2.4; stroke-linecap: round; } .dots.flagged { stroke: var(--dim); opacity: .35; } .band { fill: var(--band); }
     .legend { margin: 2px 10px 6px 68px; font-size: 12px; } .legend span { margin-right: 14px; } .legend small { color: var(--dim); }
     .legend i { display: inline-block; width: 8px; height: 8px; border-radius: 4px; margin-right: 5px; background: var(--band-colour); }
+    .dots.detection { stroke-width: 5; }
+    .marks { fill: none; stroke: var(--band-colour, var(--plot0)); stroke-width: 1.1; } .marks.limit { opacity: .6; stroke-width: .8; }
+    .cutouts { display: flex; flex-wrap: wrap; gap: 10px; margin: 8px 10px; } .cutouts figure { margin: 0; flex: 0 1 260px; }
+    .cutouts img { display: block; width: 100%; height: auto; image-rendering: pixelated; } .cutouts figcaption { font-size: 12px; text-align: center; margin-top: 3px; }
     .nogrid .grid { display: none; }
     .cursor { stroke: var(--dim); stroke-dasharray: 3 3; display: none; } .dot { fill: var(--plot1); display: none; }
     .selection { fill: var(--band); stroke: var(--plot0); display: none; } .overlay { pointer-events: none; }

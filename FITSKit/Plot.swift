@@ -5,6 +5,9 @@ import Foundation
 public struct Plot {
     public enum Style { case line, steps, points }
 
+    /// What a point of an alert is, those over the others going last.
+    enum Mark: String, CaseIterable { case limit, forced, detection, current }
+
     public struct Series {
         public var x: [Double]
         /// Not a number where undefined, to break the line there.
@@ -15,6 +18,8 @@ public struct Plot {
         /// Of light curves in several of them. It may be empty.
         var band: String?
         var colour: BandColour?
+        /// Of alerts only.
+        var mark: Mark?
 
         init(x: [Double], y: [Double], error: [Double]? = nil) {
             self.x = x
@@ -35,6 +40,8 @@ public struct Plot {
     var isVacuum = false
     /// The times as dates, if it is known what they are counted from.
     var dates: DateAxis?
+    /// Whether it is in the cells of the first row, and there are others.
+    var isOfFirstRow = false
     /// Remarks on how the data were understood, shown under the graph.
     public var notes: [String] = []
 
@@ -123,15 +130,21 @@ extension FITSFile {
         let plot: Plot?
         switch hdu.content {
         case .image(let axes, _): plot = try? imagePlot(hdu, axes: axes)
-        case .table(let rows, let columns): plot = try? tablePlot(hdu, rows: rows, columns: columns)
+        case .table(let rows, let columns): plot = (try? tablePlot(hdu, rows: rows, columns: columns)) ?? alert(hdu, rows: rows, columns: columns)
         }
         guard var plot = plot else { return nil }
 
         plot.series = plot.series.map { Self.cleaned($0, keepsGaps: plot.style != .points) }.filter { series in
             let count = series.y.lazy.filter(\.isFinite).prefix(2).count
-            return count > 1 || (series.isFlagged || series.band != nil) && count > 0
+            return count > 1 || (series.isFlagged || series.band != nil || series.mark != nil) && count > 0
         }
         return plot.series.isEmpty ? nil : plot
+    }
+
+    private func alert(_ hdu: FITSHDU, rows: Int, columns: [FITSColumn]) -> Plot? {
+        guard isConverted, var plot = try? alertPlot(hdu, row: 0, columns: columns) else { return nil }
+        plot.isOfFirstRow = rows > 1
+        return plot
     }
 
     /// Drops points with no place on the axis, and the zeros padding the ends of a spectrum. Undefined values only stay if they are to break a line.
@@ -144,7 +157,7 @@ extension FITSFile {
         let good = range.filter { series.x[$0].isFinite && (keepsGaps || series.y[$0].isFinite) }
         var result = Plot.Series(x: good.map { series.x[$0] }, y: good.map { series.y[$0] },
                                  error: series.error.map { error in good.map { error[$0] } })
-        (result.isFlagged, result.band, result.colour) = (series.isFlagged, series.band, series.colour)
+        (result.isFlagged, result.band, result.colour, result.mark) = (series.isFlagged, series.band, series.colour, series.mark)
         return result
     }
 
@@ -286,7 +299,7 @@ extension FITSFile {
             || (header.string("AIRORVAC") ?? "").lowercased().hasPrefix("vac")
     }
 
-    private static func label(_ name: String, unit: String?) -> String {
+    static func label(_ name: String, unit: String?) -> String {
         // Magnitudes are often in magnitudes
         if unit?.lowercased() == name.lowercased() { return name }
         guard let unit = unit, !unit.isEmpty else { return name }
@@ -363,7 +376,7 @@ extension FITSFile {
             plot.dates = DateAxis(time, hdu.header, times: series.flatMap(\.x))
             if let all = series.first {
                 let flags = try find(["quality", "sap_quality"], in: scalars).map { try readColumn($0, of: hdu, count: all.y.count) }
-                separate(&plot, all, flags: flags, bands: try FITSColumn.bandColumn(in: columns).flatMap { RowBands(try readTexts($0, of: hdu, count: all.y.count)) })
+                separate(&plot, all, flags: flags, bands: try FITSColumn.bandColumn(in: columns).flatMap { RowBands(try readTexts($0, of: hdu, count: all.y.count).map($0.bandName)) })
             }
             return plot
         }

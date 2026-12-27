@@ -21,8 +21,14 @@ public struct Thumbnail {
 
         var found: Content?
         for hdu in file.hdus where hdu.hasData {
-            if let plot = file.plot(for: hdu) {
+            // One of many rows does not stand for the file, and one point tells less than an image
+            var plot = file.plot(for: hdu)
+            plot?.series.removeAll { $0.mark == .limit || $0.mark == .current }
+            if let plot = plot, !plot.isOfFirstRow, plot.pointCount > 1 || plot.series.first?.mark == nil {
                 found = .plot(plot)
+            } else if case .table(1, _) = hdu.content, let cutout = file.cutouts(hdu, row: 0).first,
+                      let image = cutout.plane.cgImage(interval: options.interval, stretch: options.stretch, inverted: options.inverted, colours: options.colours) {
+                found = .image(image)
             } else if case .image(let axes, _) = hdu.content, axes.count >= 2,
                       let plane = try? file.readPlane(hdu, maxSize: max(pixels, 16), pixelBudget: 20_000_000),
                       let image = plane.cgImage(interval: options.interval, stretch: options.stretch, inverted: options.inverted, colours: options.colours) {

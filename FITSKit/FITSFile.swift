@@ -111,6 +111,8 @@ public final class FITSFile {
     /// Of a file of another format. The HDUs and their headers are then made up, the first one being empty.
     private let tables: [NewTable]?
     var isConverted: Bool { tables != nil }
+    /// Of a file in the memory: CFITSIO keeps the pointers to where it is and to its size.
+    private var memory: (address: UnsafeMutablePointer<UnsafeMutableRawPointer?>, size: UnsafeMutablePointer<Int>)?
     /// The HDUs read, which may be fewer than `hduCount`.
     public private(set) var hdus: [FITSHDU] = []
     public private(set) var hduCount = 0
@@ -137,7 +139,29 @@ public final class FITSFile {
             problem = FITSError(status: status).message
         }
         hduCount = Int(total)
+        try readHDUs(maxHDUs)
+    }
 
+    /// A file that is in the memory already.
+    init(data: Data, name: String, maxHDUs: Int = 10) throws {
+        url = URL(fileURLWithPath: name)
+        tables = nil
+        let bytes = UnsafeMutableRawBufferPointer.allocate(byteCount: max(data.count, 1), alignment: 16)
+        data.copyBytes(to: bytes)
+        let address = UnsafeMutablePointer<UnsafeMutableRawPointer?>.allocate(capacity: 1), size = UnsafeMutablePointer<Int>.allocate(capacity: 1)
+        address.initialize(to: bytes.baseAddress)
+        size.initialize(to: data.count)
+        memory = (address, size)
+        var status: Int32 = 0, total: Int32 = 0
+        ffomem(&fptr, "memory", READONLY, address, size, 0, nil, &status)
+        guard status == 0 else { throw FITSError(status: status) }
+        ffthdu(fptr, &total, &status)
+        if status != 0 { problem = FITSError(status: status).message }
+        hduCount = Int(total)
+        try readHDUs(maxHDUs)
+    }
+
+    private func readHDUs(_ maxHDUs: Int) throws {
         while hdus.count < min(maxHDUs, max(hduCount, 1)) {
             do {
                 hdus.append(try readHDU(hdus.count))
@@ -152,7 +176,14 @@ public final class FITSFile {
         }
     }
 
-    deinit { close() }
+    deinit {
+        close()
+        if let memory = memory {
+            memory.address.pointee?.deallocate()
+            memory.address.deallocate()
+            memory.size.deallocate()
+        }
+    }
 
     private func close() {
         guard fptr != nil else { return }
@@ -246,6 +277,14 @@ public final class FITSFile {
         return values
     }
 
+    /// The first bytes of a cell.
+    func readBytes(_ column: FITSColumn, of hdu: FITSHDU, row: Int, count: Int) throws -> [UInt8] {
+        try select(hdu)
+        var values = [UInt8](repeating: 0, count: count)
+        try check { ffgcvb(fptr, Int32(column.index), Int64(row + 1), 1, Int64(count), 0, &values, &anyNull, &$0) }
+        return values
+    }
+
     /// The texts in the first cells of a column of these, or whole numbers as texts.
     func readTexts(_ column: FITSColumn, of hdu: FITSHDU, count: Int) throws -> [String] {
         guard column.typeCode == TSTRING else {
@@ -277,7 +316,7 @@ public final class FITSFile {
     }
 
     /// The value of a scalar cell as text, or the number of elements in an array one.
-    func cellText(_ column: FITSColumn, of hdu: FITSHDU, row: Int) -> String {
+    func cellText(_ column: FITSColumn, of hdu: FITSHDU, row: Int, separator: String = ", ") -> String {
         let isText = abs(column.typeCode) == TSTRING
         if !isText && column.repeatCount != 1 {
             let length = (try? cellLength(column, of: hdu, row: row)) ?? 0
@@ -299,7 +338,7 @@ public final class FITSFile {
             return ""
         }
         // Lists of texts are separated by line ends
-        return text.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: "\n", with: ", ")
+        return text.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: "\n", with: separator)
     }
 
     /// The image, or a plane of a cube, the middle one unless told otherwise, averaged down to at most `maxSize` pixels a side.

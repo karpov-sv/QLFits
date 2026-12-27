@@ -8,6 +8,13 @@ struct GraphData: Encodable {
         let flagged: Bool
         let band: String?
         let colour: Int?
+        let mark: String?
+    }
+
+    /// Of a point that is not a dot: from where next to it, and the path.
+    struct Shape: Encodable {
+        let dx, dy: Double
+        let path: String
     }
 
     /// A number written with no more digits than needed, to keep the page small.
@@ -37,6 +44,7 @@ struct GraphData: Encodable {
     let dates: DateAxis?
     let showsDates: Bool
     let series: [Series]
+    let shapes: [String: Shape]
 
     init(_ graph: Graph, maxPoints: Int = maxPoints, drag: DragMode = .zoom, showsDates: Bool = false) {
         self.showsDates = showsDates
@@ -63,8 +71,13 @@ struct GraphData: Encodable {
             return Series(x: kept.map { Rounded(value: series.x[$0], digits: digits) },
                           y: kept.map { Rounded(value: series.y[$0], digits: 7) },
                           e: series.error.map { error in kept.map { Rounded(value: error[$0], digits: 3) } },
-                          flagged: series.isFlagged, band: series.band.map(Self.bandName), colour: series.colour?.rawValue)
+                          flagged: series.isFlagged, band: series.band.map(Self.bandName), colour: series.colour?.rawValue, mark: series.mark?.rawValue)
         }
+        let marks = Set(plot.series.compactMap(\.mark))
+        shapes = Dictionary(uniqueKeysWithValues: marks.compactMap { mark in
+            let shape = Graph.shape(mark)
+            return shape.isDot ? nil : (mark.rawValue, Shape(dx: Double(shape.dx), dy: Double(shape.dy), path: shape.path))
+        })
     }
 
     /// The lowest and the highest of every `2 * step` points, so that narrow lines survive, and undefined ones where there are gaps.
