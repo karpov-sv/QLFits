@@ -5,6 +5,11 @@ public enum DragMode: String, CaseIterable {
     case zoom, pan
 }
 
+/// What goes down the page in tables: the columns, each with its first values, or the rows.
+public enum TableLayout: String, CaseIterable {
+    case columns, rows
+}
+
 /// What the user can change in the app; the extensions read it from the app's preferences.
 public struct RenderOptions {
     public enum Key {
@@ -19,6 +24,7 @@ public struct RenderOptions {
         public static let compass = "compass"
         public static let drag = "drag"
         public static let dates = "dates"
+        public static let tables = "tables"
         public static let thumbnailLabels = "thumbnailLabels"
     }
 
@@ -35,6 +41,7 @@ public struct RenderOptions {
     public var compass = false
     public var drag = DragMode.zoom
     public var dates = false
+    public var tables = TableLayout.columns
     public var thumbnailLabels = true
 
     /// Neither the page nor the wait should grow without limit for files of hundreds of extensions.
@@ -44,6 +51,8 @@ public struct RenderOptions {
     /// The first images come with their pixels, to change their look in the page, and larger.
     public var interactiveImageSize = 2048
     public var interactivePixels = 4_000_000
+    /// Of all the tables together, past the few first rows that each of them has.
+    public var tableCells = 10_000
 
     public init() {}
 
@@ -58,6 +67,7 @@ public struct RenderOptions {
         skyGrid = defaults.bool(forKey: Key.skyGrid)
         compass = defaults.bool(forKey: Key.compass)
         dates = defaults.bool(forKey: Key.dates)
+        tables = defaults.string(forKey: Key.tables).flatMap(TableLayout.init) ?? tables
         colours = defaults.string(forKey: Key.colours).flatMap(Colormap.init) ?? colours
         drag = defaults.string(forKey: Key.drag).flatMap(DragMode.init) ?? drag
         interval = defaults.string(forKey: Key.interval).flatMap(DisplayInterval.init) ?? interval

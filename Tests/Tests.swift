@@ -745,6 +745,28 @@ final class Tests: XCTestCase {
         try checkDamaged(some.url, some.data)
     }
 
+    func testTablesByRow() throws {
+        let rows = (0..<150).map { "<TR><TD>\($0).5</TD><TD>&lt;n\($0)&gt;</TD></TR>" }.joined()
+        func table(_ rows: String) throws -> URL {
+            try other("a.vot", "<VOTABLE><TABLE><FIELD name='x&lt;' datatype='double' unit='mag'><DESCRIPTION>The &quot;x&quot;</DESCRIPTION></FIELD><FIELD name='id' datatype='char' arraysize='*'/><DATA><TABLEDATA>\(rows)</TABLEDATA></DATA></TABLE></VOTABLE>").file.url
+        }
+        let url = try table(rows), html = page(url)
+        XCTAssertTrue(html.contains("<div class=\"scroll columns\"><table") && html.contains("<div class=\"scroll rows\" hidden>"))
+        XCTAssertTrue(html.contains("<th class=\"number\" title=\"The &quot;x&quot;\"><span class=\"key\">x&lt;</span><br>double<br>mag"))
+        XCTAssertTrue(html.contains("<tr><th>100<td class=\"number\">99.5000000000000<td>&lt;n99&gt;</tr>"))
+        XCTAssertFalse(html.contains("<th>101<"))
+        // The few rows by column are as they were
+        XCTAssertTrue(html.contains("<th>20</tr>"))
+
+        var options = RenderOptions()
+        options.tables = .rows
+        options.tableCells = 50
+        let limited = PreviewPage(options: options) { _, name in name }.html(for: url)
+        XCTAssertTrue(limited.contains("<div class=\"scroll columns\" hidden>") && limited.contains("<div class=\"scroll rows\"><table"))
+        XCTAssertTrue(limited.contains("<tr><th>25<td") && !limited.contains("<tr><th>26<td"))
+        XCTAssertFalse(page(try table("")).contains("<div class=\"tables\">"))
+    }
+
     func testDamagedNumbers() throws {
         // Made by hand: days near the ends of 64-bit integers, lengths of levels that overflow when added, and an old timestamp of the least number
         let days = try binary("days.parquet", "UEFSMRYAFkAWQCwWCBYAFgYWBgAA/////////3+UBfX/////fwAAAAAAAACAAAAAAAAAAAAWAhksSAFzFgIAFgQmABgBYSYMABYIGRwZHCYIHBYEGRYAGRgBYRYAFggWYhZiJggAABZiFggAADgAAABQQVIx")

@@ -18,7 +18,7 @@ This is a rewrite of [QLFits](https://github.com/onekiloparsec/QLFits) by Cédri
   - tables with wavelength and flux columns, either a value or a whole array per cell
   - two-dimensional spectra, shown as images
 - X-ray (PHA) spectra, and light curves, with a colour for each filter
-- Columns and first rows of tables
+- Columns and first rows of tables, by column, with the format, unit and description of each, or by row, as tables usually are
 - VOTable, Parquet and Avro files, with the descriptions of their columns, and the same spectra and light curves
 - Alerts of ZTF and Rubin, with their light curves, including the forced photometry and the limits, and their cutouts
 
@@ -51,7 +51,7 @@ ditto build/DerivedData/Build/Products/Release/QLFits4.app /Applications/QLFits4
 open /Applications/QLFits4.app
 ```
 
-The app has the settings, and does not need to keep running. They are the cuts, stretch and colours of images, inverted or not, which are also for thumbnails; object names on thumbnails; and whether previews open with all the headers expanded, local cuts, the grids, the arrows, dates on light curves, or dragging set to pan. If previews do not appear, check that its extensions are enabled in System Settings, and that no other FITS previewer is.
+The app has the settings, and does not need to keep running. They are the cuts, stretch and colours of images, inverted or not, which are also for thumbnails; object names on thumbnails; and whether previews open with all the headers expanded, local cuts, the grids, the arrows, dates on light curves, tables by row, or dragging set to pan. If previews do not appear, check that its extensions are enabled in System Settings, and that no other FITS previewer is.
 
 ## Updating the icons
 

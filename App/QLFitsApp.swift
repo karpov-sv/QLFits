@@ -38,6 +38,7 @@ struct SettingsView: View {
     @AppStorage(RenderOptions.Key.compass) private var compass = defaults.compass
     @AppStorage(RenderOptions.Key.drag) private var drag = defaults.drag
     @AppStorage(RenderOptions.Key.dates) private var dates = defaults.dates
+    @AppStorage(RenderOptions.Key.tables) private var tables = defaults.tables
     @AppStorage(RenderOptions.Key.thumbnailLabels) private var thumbnailLabels = defaults.thumbnailLabels
 
     var body: some View {
@@ -72,6 +73,10 @@ struct SettingsView: View {
                 Picker("Dragging:", selection: $drag) {
                     Text("Zooms").tag(DragMode.zoom)
                     Text("Pans").tag(DragMode.pan)
+                }
+                Picker("Tables:", selection: $tables) {
+                    Text("By column").tag(TableLayout.columns)
+                    Text("By row").tag(TableLayout.rows)
                 }
                 Toggle("Local cuts when zoomed in", isOn: $localCuts)
                 Toggle("Sky grid", isOn: $skyGrid)

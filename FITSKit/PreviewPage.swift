@@ -39,10 +39,10 @@ public struct PreviewPage {
         if let problem = file.problem {
             out += "<p class=\"problem\">The file is damaged or incomplete: \(escapeHTML(problem))</p>"
         }
-        var images = 0, pixelBudget = options.interactivePixels
+        var images = 0, pixelBudget = options.interactivePixels, cellBudget = options.tableCells
         let hasPictures = file.hdus.contains(where: \.hasData)
         // What was made up is not shown
-        for hdu in file.hdus where !file.isConverted || hdu.index > 0 { out += section(file, hdu, images: &images, pixelBudget: &pixelBudget, limitHeader: hasPictures) }
+        for hdu in file.hdus where !file.isConverted || hdu.index > 0 { out += section(file, hdu, images: &images, pixelBudget: &pixelBudget, cellBudget: &cellBudget, limitHeader: hasPictures) }
         let made = file.isConverted ? 1 : 0
         if file.hduCount > file.hdus.count, file.problem == nil {
             out += "<p class=\"note\">Only the first \(file.hdus.count - made) of \(file.hduCount - made) \(file.isConverted ? "tables" : "HDUs") are shown.</p>"
@@ -83,7 +83,7 @@ public struct PreviewPage {
         return words.lazy.compactMap { word in units.first { $0.value.contains(word) }?.key }.first ?? "s"
     }
 
-    private func section(_ file: FITSFile, _ hdu: FITSHDU, images: inout Int, pixelBudget: inout Int, limitHeader: Bool) -> String {
+    private func section(_ file: FITSFile, _ hdu: FITSHDU, images: inout Int, pixelBudget: inout Int, cellBudget: inout Int, limitHeader: Bool) -> String {
         var kind = "", content = "", notes: [String] = []
 
         switch hdu.content {
@@ -120,7 +120,7 @@ public struct PreviewPage {
             if isCut { notes.append("only the first \(rows) rows are read, as the table is large") }
             content += notes.isEmpty ? "" : note(notes)
             notes = []
-            content += table(file, hdu, rows: rows, columns: columns, hidden: hidden)
+            content += table(file, hdu, rows: rows, columns: columns, hidden: hidden, cellBudget: &cellBudget)
         }
 
         if file.isConverted {
@@ -264,22 +264,44 @@ public struct PreviewPage {
         return (planes, titles)
     }
 
-    private func table(_ file: FITSFile, _ hdu: FITSHDU, rows: Int, columns: [FITSColumn], hidden: Int) -> String {
-        let shownRows = min(rows, file.isConverted ? 20 : 5), shownColumns = columns.prefix(200)
-        let hasComments = shownColumns.contains { $0.comment?.isEmpty == false }
-        // There is no header to look at instead
-        var out = "<details\(file.isConverted ? " open" : "")><summary>Columns\(shownRows > 0 ? " and first rows" : "")</summary><div class=\"scroll\"><table class=\"data\">"
-        out += "<tr><th>Name<th>Format<th>Unit" + (hasComments ? "<th>Description" : "") + (0..<shownRows).map { "<th>\($0 + 1)" }.joined() + "</tr>"
-        for column in shownColumns {
-            let cells = (0..<shownRows).map { row -> String in
+    /// The first rows, with the columns of the table either down the page, with all that is known of them, or across it.
+    /// Both are there, for the script to switch between them.
+    private func table(_ file: FITSFile, _ hdu: FITSHDU, rows: Int, columns: [FITSColumn], hidden: Int, cellBudget: inout Int) -> String {
+        let fewRows = min(rows, file.isConverted ? 20 : 5), shown = columns.prefix(200)
+        // Rows take less place one under another
+        let manyRows = min(rows, max(fewRows, min(100, cellBudget / max(shown.count, 1))))
+        cellBudget -= manyRows * shown.count
+        let cells = shown.map { column in
+            (0..<manyRows).map { row -> String in
                 let text = file.cellText(column, of: hdu, row: row)
-                return "<td>\(escapeHTML(text.count > 40 ? text.prefix(40) + "…" : text))"
+                return escapeHTML(text.count > 40 ? text.prefix(40) + "…" : text)
             }
-            out += "<tr><td class=\"key\">\(escapeHTML(column.name))<td>\(escapeHTML(column.format))"
-                + "<td>\(escapeHTML(column.unit ?? ""))\(hasComments ? "<td class=\"comment\"><div title=\"\(escapeHTML(column.comment ?? ""))\">\(escapeHTML(column.comment ?? ""))</div>" : "")\(cells.joined())</tr>"
         }
-        out += "</table></div>"
-        let more = columns.count + hidden - shownColumns.count
+        let hasComments = shown.contains { $0.comment?.isEmpty == false }
+
+        var byColumn = "<table class=\"data\"><tr><th>Name<th>Format<th>Unit" + (hasComments ? "<th>Description" : "") + (0..<fewRows).map { "<th>\($0 + 1)" }.joined() + "</tr>"
+        for (column, cells) in zip(shown, cells) {
+            let comment = escapeHTML(column.comment ?? "")
+            byColumn += "<tr><td class=\"key\">\(escapeHTML(column.name))<td>\(escapeHTML(column.format))<td>\(escapeHTML(column.unit ?? ""))"
+                + (hasComments ? "<td class=\"comment\"><div title=\"\(comment)\">\(comment)</div>" : "") + cells.prefix(fewRows).map { "<td>" + $0 }.joined() + "</tr>"
+        }
+        byColumn += "</table>"
+
+        // There is no header to look at instead
+        var out = "<details\(file.isConverted ? " open" : "")><summary>Columns\(rows > 0 ? " and first rows" : "")</summary>"
+        if rows > 0 {
+            let kinds = shown.map { $0.isNumeric && $0.repeatCount == 1 ? " class=\"number\"" : "" }
+            var byRow = "<table class=\"data\"><thead><tr><th>"
+            for (column, kind) in zip(shown, kinds) {
+                byRow += "<th\(kind) title=\"\(escapeHTML(column.comment ?? ""))\"><span class=\"key\">\(escapeHTML(column.name))</span><br>"
+                    + [column.format, column.unit ?? ""].filter { !$0.isEmpty }.map(escapeHTML).joined(separator: "<br>")
+            }
+            byRow += "</tr></thead>"
+            for row in 0..<manyRows { byRow += "<tr><th>\(row + 1)" + zip(cells, kinds).map { "<td\($1)>\($0[row])" }.joined() + "</tr>" }
+            let isByRow = options.tables == .rows
+            out += "<div class=\"tables\"><div class=\"scroll columns\"\(isByRow ? " hidden" : "")>\(byColumn)</div><div class=\"scroll rows\"\(isByRow ? "" : " hidden")>\(byRow)</table></div></div>"
+        } else { out += "<div class=\"scroll\">\(byColumn)</div>" }
+        let more = columns.count + hidden - shown.count
         if more > 0 { out += note(["\(more) more columns"]) }
         return out + "</details>"
     }
@@ -362,6 +384,9 @@ public struct PreviewPage {
     td, th { padding: 0 12px 0 0; text-align: left; vertical-align: top; } th { color: var(--dim); font-weight: normal; }
     .limited { max-height: 300px; overflow-y: auto; }
     .scroll { overflow-x: auto; } table.data td { white-space: nowrap; } table.data .comment div { max-width: 260px; overflow: hidden; text-overflow: ellipsis; }
+    .rows { max-height: 480px; overflow-y: auto; } .rows .number { color: inherit; text-align: right; } .rows th.number { color: var(--dim); }
+    .rows table { margin-top: 0; } .rows thead th { position: sticky; top: 0; background: var(--bg); padding-bottom: 3px; white-space: nowrap; }
+    .tables .bar { padding: 0 10px 6px; }
     .key { color: var(--key); white-space: nowrap; } .value { overflow-wrap: anywhere; min-width: 8em; }
     .comment { color: var(--dim); } .text { white-space: pre-wrap; }
     """

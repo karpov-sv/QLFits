@@ -428,6 +428,16 @@ extension PreviewPage {
         if (dates) zoom(view);
       }
 
+      document.querySelectorAll('.tables').forEach(function (box) {
+        var bar = document.createElement('div'), columns = box.querySelector('.columns'), rows = box.querySelector('.rows');
+        bar.className = 'bar';
+        choice(bar, 'Show:', [['columns', 'By column'], ['rows', 'By row']], rows.hidden ? 'columns' : 'rows', function (name) {
+          columns.hidden = name === 'rows';
+          rows.hidden = !columns.hidden;
+        });
+        box.insertBefore(bar, box.firstChild);
+      });
+
       document.querySelectorAll('.graph').forEach(function (box) {
         // A failure leaves the picture as it is
         try { setup(box); } catch (error) { console.error(error); }
