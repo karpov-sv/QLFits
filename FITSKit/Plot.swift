@@ -154,11 +154,13 @@ extension FITSFile {
     /// Drops points with no place on the axis, and the zeros padding the ends of a spectrum. Undefined values only stay if they are to break a line.
     private static func cleaned(_ series: Plot.Series, keepsGaps: Bool) -> Plot.Series {
         var range = series.y.startIndex..<min(series.x.count, series.y.count)
-        if let first = series.y.firstIndex(where: { $0 != 0 && $0.isFinite }),
+        // Dimmed points of a spectrum may well be zeros
+        let isDots = keepsGaps && series.isFlagged
+        if !isDots, let first = series.y.firstIndex(where: { $0 != 0 && $0.isFinite }),
            let last = series.y.lastIndex(where: { $0 != 0 && $0.isFinite }), first < last {
             range = first..<min(last + 1, range.upperBound)
         }
-        let good = range.filter { series.x[$0].isFinite && (keepsGaps || series.y[$0].isFinite) }
+        let good = range.filter { series.x[$0].isFinite && (keepsGaps && !isDots || series.y[$0].isFinite) }
         var result = Plot.Series(x: good.map { series.x[$0] }, y: good.map { series.y[$0] },
                                  error: series.error.map { error in good.map { error[$0] } })
         (result.isFlagged, result.band, result.colour, result.mark) = (series.isFlagged, series.band, series.colour, series.mark)
@@ -288,6 +290,11 @@ extension FITSFile {
                                 name: String = "Wavelength", isVacuum: Bool = false) -> Plot {
         var plot = Plot(kind: "Spectrum", series: series, xLabel: name, yLabel: label)
         plot.isVacuum = isVacuum
+        let ordered = series.map(Self.ordered)
+        if ordered.contains(where: { $0 != nil }) {
+            plot.series = zip(series, ordered).map { $1 ?? $0 }
+            plot.notes.append("points are sorted by \(name.lowercased())")
+        }
         if name == "Wavelength" { plot.wavelengthUnit = unit ?? Units.guess(series.first?.x ?? []) }
         if let unit = unit {
             plot.xLabel = Self.label(name, unit: unit)
@@ -296,6 +303,21 @@ extension FITSFile {
             plot.notes.append("no wavelength unit given, assumed \(guess)")
         }
         return plot
+    }
+
+    /// Separate measurements in the order of their wavelengths, for the line not to go back and forth. Nil if they are in order already.
+    /// Orders of a spectrum one after another go back once for each, and are left as they are: those that overlap would be mixed.
+    private static func ordered(_ series: Plot.Series) -> Plot.Series? {
+        // Drawn as dots
+        guard !series.isFlagged else { return nil }
+        let known = series.x.indices.filter { series.x[$0].isFinite && series.y[$0].isFinite }
+        var up = 0, down = 0
+        for (a, b) in zip(known, known.dropFirst()) {
+            if series.x[b] > series.x[a] { up += 1 } else if series.x[b] < series.x[a] { down += 1 }
+        }
+        guard min(up, down) * 50 > up + down else { return nil }
+        let order = known.sorted { (series.x[$0], $0) < (series.x[$1], $1) }
+        return Plot.Series(x: order.map { series.x[$0] }, y: order.map { series.y[$0] }, error: series.error.map { error in order.map { error[$0] } })
     }
 
     static func isVacuum(_ header: FITSHeader) -> Bool {
@@ -362,10 +384,16 @@ extension FITSFile {
                     Plot.Series(x: $0.x, y: $0.y, error: $0.error?.map { $0 > 0 ? 1 / $0.squareRoot() : .nan })
                 }
             }
+            let count = series.count
+            var remark: String?
+            if count == 1, let complete = find(["complete"], in: numeric), complete.repeatCount == 1 {
+                (series, remark) = Self.separateIncomplete(series[0], complete: try readColumn(complete, of: hdu, count: series[0].y.count))
+            }
             var plot = wavelengthPlot(series, unit: unit, label: Self.label(flux.name, unit: flux.unit),
                                       // Logarithms are the SDSS way, and its wavelengths are vacuum ones
                                       isVacuum: wave == nil || x.normalizedName.contains("vac") || Self.isVacuum(hdu.header))
-            if series.count > 1 { plot.notes.insert("\(rows) spectra", at: 0) }
+            if count > 1 { plot.notes.insert("\(rows) spectra", at: 0) }
+            if let remark = remark { plot.notes.insert(remark, at: 0) }
             return plot
         }
 
@@ -417,6 +445,24 @@ extension FITSFile {
         flagged.isFlagged = true
         plot.series.insert(flagged, at: 0)
         plot.notes.append("\(bad.count) points with quality flags are dimmed")
+    }
+
+    /// Takes the measurements that lost some pixels out of a spectrum, as those of SPHEREx made by lcserver have them: their fluxes are too low.
+    /// The good ones go first. With fewer than a tenth of these there would be nothing to see, and all stay together.
+    private static func separateIncomplete(_ series: Plot.Series, complete: [Double]) -> ([Plot.Series], String?) {
+        let measured = series.y.indices.filter { series.x[$0].isFinite && series.y[$0].isFinite }
+        // Another meaning of the name
+        guard complete.allSatisfy({ $0 == 0 || $0 == 1 }) else { return ([series], nil) }
+        let good = measured.filter { complete[$0] == 1 }, bad = measured.filter { complete[$0] == 0 }
+        guard !bad.isEmpty else { return ([series], nil) }
+        let share = "\(bad.count) of \(measured.count) points are incomplete"
+        guard good.count > 1, good.count * 10 >= measured.count else { return ([series], share + ", and may be too low") }
+        func part(_ indices: [Int]) -> Plot.Series {
+            Plot.Series(x: indices.map { series.x[$0] }, y: indices.map { series.y[$0] }, error: series.error.map { error in indices.map { error[$0] } })
+        }
+        var incomplete = part(bad)
+        incomplete.isFlagged = true
+        return ([part(good), incomplete], share + " and dimmed")
     }
 
     /// Either one series from scalar cells, or one per row from cells holding whole arrays.

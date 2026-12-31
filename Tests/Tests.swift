@@ -96,6 +96,54 @@ final class Tests: XCTestCase {
         XCTAssertEqual(plot.series[0].error, flux)
     }
 
+    func testUnorderedWavelengths() throws {
+        func spectrum(_ wave: [Double], _ flux: [Double]) throws -> Plot {
+            let url = try write(UUID().uuidString) { self.table($0, [("WAVELENGTH", "D", "um", wave), ("FLUX", "D", "", flux), ("FLUX_ERR", "D", "", wave)], rows: wave.count, &$1) }
+            return try XCTUnwrap(self.plot(url, hdu: 1))
+        }
+        // Separate measurements, one of them undefined
+        let wave = (0..<100).map { 1 + Double($0 * 37 % 100) / 50 }
+        let mixed = try spectrum(wave, wave.enumerated().map { $0 == 10 ? .nan : $1 * 2 })
+        XCTAssertEqual(mixed.series[0].x, wave.enumerated().filter { $0.offset != 10 }.map(\.element).sorted())
+        XCTAssertEqual(mixed.series[0].y, mixed.series[0].x.map { $0 * 2 })
+        XCTAssertEqual(mixed.series[0].error, mixed.series[0].x)
+        XCTAssertEqual(mixed.notes, ["points are sorted by wavelength"])
+        // Backwards, and in overlapping orders
+        let backwards: [Double] = (0..<100).map { 5 - Double($0) / 50 }
+        let orders: [Double] = (0..<300).map { (i: Int) -> Double in 1 + Double(i % 100 + i / 100 * 80) / 50 }
+        for wave in [backwards, orders] {
+            let plot = try spectrum(wave, wave)
+            XCTAssertEqual(plot.series[0].x, wave)
+            XCTAssertTrue(plot.notes.isEmpty)
+        }
+    }
+
+    func testIncompletePoints() throws {
+        let wave: [Double] = (0..<100).map { 1 + Double($0 * 37 % 100) / 50 }
+        func spectrum(_ complete: [Double]) throws -> (plot: Plot, html: String) {
+            // Those incomplete are zero, also at the ends
+            let flux = zip(wave, complete).map { $1 == 0 ? 0 : 5 + $0 }
+            let url = try write(UUID().uuidString) { self.table($0, [("WAVELENGTH", "D", "um", wave), ("FLUX", "D", "", flux), ("FLUX_ERR", "D", "", wave), ("COMPLETE", "J", "", complete)], rows: 100, &$1) }
+            return (try XCTUnwrap(self.plot(url, hdu: 1)), page(url))
+        }
+        // Also when most of them are
+        let (plot, html) = try spectrum((0..<100).map { $0 % 4 == 1 ? 1 : 0 })
+        XCTAssertEqual(plot.series.map(\.isFlagged), [false, true])
+        XCTAssertEqual(plot.series.map(\.x.count), [25, 75])
+        XCTAssertEqual(plot.series[0].x, plot.series[0].x.sorted())
+        XCTAssertEqual(plot.series[0].y, plot.series[0].x.map { 5 + $0 })
+        XCTAssertEqual(plot.notes, ["75 of 100 points are incomplete and dimmed", "points are sorted by wavelength"])
+        XCTAssertGreaterThan(Graph(plot, size: CGSize(width: 800, height: 400)).yRange.lowerBound, 5)
+        XCTAssertTrue(html.contains("class=\"dots flagged\"") && html.contains("class=\"line0\"") && !html.contains("class=\"line1\""))
+
+        XCTAssertEqual(try spectrum([Double](repeating: 1, count: 100)).plot.notes, ["points are sorted by wavelength"])
+        // Not a flag, but a fraction or a number
+        XCTAssertEqual(try spectrum((0..<100).map { Double($0) }).plot.series.count, 1)
+        let none = try spectrum((0..<100).map { $0 % 20 == 7 ? 1 : 0 }).plot
+        XCTAssertEqual(none.series.map(\.isFlagged), [false])
+        XCTAssertEqual(none.notes.first, "95 of 100 points are incomplete, and may be too low")
+    }
+
     func testMultispec() throws {
         // The second order is a Chebyshev polynomial from 6000 to 6200, its text split between records inside a word
         let text = "wtype=multispec spec1 = \"1 1 0 5000. 2. 100 0. 1. 2.\" spec2 = \"2 2 2 6000. 2. 100 0. 1. 2. 1. 0. 1 2 1. 100. 6100. 100.\""

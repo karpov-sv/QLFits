@@ -228,7 +228,7 @@ extension PreviewPage {
           out += '<text transform="translate(14 ' + (fy + fh / 2) + ') rotate(-90)" text-anchor="middle">' + escape(data.yLabel + (power ? ' × 10' + superscript(power) : '')) + '</text>';
           var curves = '', bands = '';
           data.series.forEach(function (s, index) {
-            if (data.style === 'points') {
+            if (data.style === 'points' || s.flagged) {
               var d = '', shape = data.shapes[s.mark] || {dx: 0, dy: 0, path: 'h0'};
               for (var i = 0; i < s.x.length; i++) if (inside(s.x[i])) d += 'M' + (px(s.x[i]) + shape.dx).toFixed(1) + ' ' + (py(s.y[i]) + shape.dy).toFixed(1) + shape.path;
               curves += '<path class="' + (data.shapes[s.mark] ? 'marks' : 'dots') + (s.mark ? ' ' + s.mark : '') + (s.flagged ? ' flagged' : s.colour === undefined ? '' : ' b' + s.colour) + '" d="' + d + '"/>';

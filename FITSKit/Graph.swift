@@ -73,10 +73,14 @@ public struct Graph {
 
         var lines: [[[CGPoint]]] = [], bands: [[CGPoint]] = []
         for series in plot.series {
+            // Those of a spectrum are dots, too
+            if plot.style == .points || series.isFlagged {
+                lines.append([Self.thinned(zip(series.x, series.y).map { CGPoint(x: px($0), y: py($1)) })])
+                continue
+            }
             let pieces = Self.pieces(series, index: { Int(px($0) - frame.minX) })
             switch plot.style {
-            case .points:
-                lines.append([Self.thinned(zip(series.x, series.y).map { CGPoint(x: px($0), y: py($1)) })])
+            case .points: break
             case .line, .steps:
                 lines.append(pieces.map { columns in
                     var line: [CGPoint] = []
@@ -285,7 +289,7 @@ public struct Graph {
         out += "<g clip-path=\"url(#c)\">"
         for band in bands { out += "<polygon class=\"band\" points=\"\(path(band))\"/>" }
         for (i, pieces) in lines.enumerated() {
-            if plot.style == .points {
+            if plot.style == .points || plot.series[i].isFlagged {
                 let kind = plot.series[i].isFlagged ? " flagged" : plot.series[i].colour.map { " b\($0.rawValue)" } ?? ""
                 let mark = plot.series[i].mark, shape = Self.shape(mark)
                 let dots = pieces.joined().map { "M\(n($0.x + shape.dx)) \(n($0.y + shape.dy))\(shape.path)" }.joined()
