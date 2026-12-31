@@ -107,7 +107,12 @@ public struct PreviewPage {
             let size = count == "1" ? "1 row" : "\(count) rows"
             var isOfFirst = false
             kind = "Table \(size) × \(columns.count + hidden) columns"
-            if let plot = file.plot(for: hdu) {
+            if let pixels = file.pixelCurve(hdu), let plot = FITSFile.cleaned(pixels.plot) {
+                kind = "Target pixels \(pixels.file.width) × \(pixels.file.height), table of \(size) × \(columns.count + hidden) columns"
+                (content, notes) = graph(plot)
+                content += note(notes) + pixelImage(file, pixels, pixelBudget: &pixelBudget)
+                notes = []
+            } else if let plot = file.plot(for: hdu) {
                 kind = "\(plot.kind), table of \(size) × \(columns.count + hidden) columns"
                 (content, notes) = graph(plot)
                 isOfFirst = plot.isOfFirstRow
@@ -233,6 +238,23 @@ public struct PreviewPage {
         }
     }
 
+    /// The typical image of a target pixel file, with the pixels that are summed and the place of the star, and some of the others to go through.
+    private func pixelImage(_ file: FITSFile, _ curve: PixelCurve, pixelBudget: inout Int) -> String {
+        let (width, height) = (curve.file.width, curve.file.height), count = min(200, pixelBudget / (width * height) - 1)
+        guard let (planes, titles) = try? file.pixelPlanes(curve, atMost: count),
+              let image = planes[0].cgImage(interval: options.interval, stretch: options.stretch, inverted: options.inverted, colours: options.colours), let png = pngData(image) else { return "" }
+        let source = attach(png, "hdu\(curve.file.table.index)pixels.png"), shown = Int((Double(width) * 450 / Double(max(width, height))).rounded(.up))
+        let outline = PixelFile.outline(curve.aperture, width: width, height: height)
+        let cross = curve.file.target.map { String(format: "<path class=\"star\" d=\"M%.3f %.3fh.4m-.2-.2v.4\"/>", $0.x - 0.2, Double(height) - $0.y) } ?? ""
+        var html = "<div class=\"frame small\" style=\"width:\(shown)px\"><img src=\"\(source)\" width=\"\(width)\" height=\"\(height)\">"
+            + "<svg class=\"aperture\" viewBox=\"0 0 \(width) \(height)\" preserveAspectRatio=\"none\"><path class=\"halo\" d=\"\(outline)\"/><path d=\"\(outline)\"/>\(cross)</svg></div>"
+        if pixelBudget > 0, let data = ImageData(planes, titles: titles, isInteger: false, header: curve.file.header, axis: nil, options: options, aperture: true) {
+            html += data.html
+            pixelBudget -= width * height * planes.count
+        }
+        return "<div class=\"image\">\(html)</div>"
+    }
+
     /// As many planes of a cube as fit, evenly spread and with the given one among them, and their titles.
     private func selectPlanes(_ file: FITSFile, _ hdu: FITSHDU, around middle: FITSPlane, size: Int, budget: Int) -> ([FITSPlane], [String]) {
         let total = middle.planeCount
@@ -344,6 +366,8 @@ public struct PreviewPage {
     .frame img { display: block; width: 100%; height: auto; } .frame.small img { image-rendering: pixelated; }
     .frame canvas, svg.over { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
     .image .bar + .bar { padding-bottom: 6px; } .image .bar + .frame, .image .frame { cursor: crosshair; -webkit-user-select: none; user-select: none; }
+    svg.aperture { position: absolute; left: 0; top: 0; width: 100%; height: 100%; } .aperture path { fill: none; stroke: #7dff8a; stroke-width: 1.8; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+    .aperture .halo { stroke: #000; stroke-width: 4; opacity: .5; } .aperture .star { stroke: #ff5a5a; }
     svg.over line, svg.over path { stroke: #ffb000; stroke-width: .8; opacity: .75; fill: none; } svg.over .sky path { stroke: #2fd6e8; }
     svg.over text { fill: #ffd060; font-size: 11px; paint-order: stroke; stroke: rgba(0,0,0,.75); stroke-width: 2.5px; } svg.over .sky text { fill: #8ff0fa; }
     svg.over .compass path { stroke-width: 1.5; opacity: 1; stroke-linecap: round; } svg.over .compass path.halo { stroke: #000; stroke-width: 3; opacity: .4; }

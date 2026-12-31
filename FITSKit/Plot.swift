@@ -130,11 +130,15 @@ extension FITSFile {
         let plot: Plot?
         switch hdu.content {
         case .image(let axes, _): plot = try? imagePlot(hdu, axes: axes)
-        case .table(let rows, let columns): plot = (try? tablePlot(hdu, rows: rows, columns: columns)) ?? alert(hdu, rows: rows, columns: columns)
+        case .table(let rows, let columns): plot = pixelCurve(hdu)?.plot ?? (try? tablePlot(hdu, rows: rows, columns: columns)) ?? alert(hdu, rows: rows, columns: columns)
         }
-        guard var plot = plot else { return nil }
+        return plot.flatMap(Self.cleaned)
+    }
 
-        plot.series = plot.series.map { Self.cleaned($0, keepsGaps: plot.style != .points) }.filter { series in
+    /// Nil if there is nothing left to show.
+    static func cleaned(_ plot: Plot) -> Plot? {
+        var plot = plot
+        plot.series = plot.series.map { cleaned($0, keepsGaps: plot.style != .points) }.filter { series in
             let count = series.y.lazy.filter(\.isFinite).prefix(2).count
             return count > 1 || (series.isFlagged || series.band != nil || series.mark != nil) && count > 0
         }
@@ -384,7 +388,7 @@ extension FITSFile {
     }
 
     /// Splits a light curve into good and bad points, by the flags of Kepler and TESS: zero is good; and the good ones by their bands.
-    private func separate(_ plot: inout Plot, _ series: Plot.Series, flags: [Double]?, bands: RowBands?) {
+    func separate(_ plot: inout Plot, _ series: Plot.Series, flags: [Double]?, bands: RowBands?) {
         let measured = series.y.indices.filter { series.x[$0].isFinite && series.y[$0].isFinite }
         var bad = flags.map { flags in measured.filter { flags[$0] != 0 } } ?? []
         // With most of the points flagged the column must mean something else

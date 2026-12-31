@@ -277,6 +277,13 @@ public final class FITSFile {
         return values
     }
 
+    /// The same as smaller numbers, into an array that is there already.
+    func readFloats(_ column: FITSColumn, of hdu: FITSHDU, row: Int, into values: inout [Float], count: Int) throws {
+        guard count <= values.count else { throw FITSError("There is no room for the values") }
+        try select(hdu)
+        try check { ffgcve(fptr, Int32(column.index), Int64(row + 1), 1, Int64(count), .nan, &values, &anyNull, &$0) }
+    }
+
     /// The first bytes of a cell.
     func readBytes(_ column: FITSColumn, of hdu: FITSHDU, row: Int, count: Int) throws -> [UInt8] {
         try select(hdu)

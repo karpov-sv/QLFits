@@ -209,6 +209,9 @@ extension PreviewPage {
           arrows.title = 'Arrows to the north and the east';
           arrows.classList.toggle('on', compass);
         }
+        // It is there without the script, in the pixels of the image
+        var aperture = data.aperture ? frame.querySelector('.aperture') : null;
+        if (aperture) button('Aperture', function (b) { aperture.style.display = b.classList.toggle('on') ? '' : 'none'; }).classList.add('on');
         dragChoice(bar, data.drag, frame, function (on) { pans = on; });
         var reset = button('Reset', function () {
           view = full.slice(); setLocal(data.local);
@@ -306,7 +309,7 @@ extension PreviewPage {
           if (!source) return paint();
           if (!canvas) {
             canvas = document.createElement('canvas');
-            frame.insertBefore(canvas, overlay);
+            frame.insertBefore(canvas, aperture || overlay);
             img.style.visibility = 'hidden';
           }
           var r = frame.getBoundingClientRect(), k = window.devicePixelRatio || 1;
@@ -511,6 +514,7 @@ extension PreviewPage {
         function decorate() {
           var w = frame.clientWidth, h = frame.clientHeight, out = '';
           overlay.setAttribute('viewBox', '0 0 ' + w + ' ' + h);
+          if (aperture) aperture.setAttribute('viewBox', view.join(' '));
           if (pixelGrid) {
             var p0 = pixelAt(0, 1), p1 = pixelAt(1, 0);
             ticks(p0[0], p1[0], Math.max(2, w / 110)).forEach(function (t) {

@@ -20,15 +20,18 @@ struct ImageData: Encodable {
     let interval, stretch, colours, drag: String
     let inverted, local, pixelGrid, skyGrid, compass: Bool
     let sky: SkyCoordinates?
+    /// Whether the pixels summed are outlined.
+    let aperture: Bool
     let axis: SpectralAxis.Parameters?
     /// Base64 of little endian 16 bit codes, plane by plane, the bottom row first; 65535 is for undefined.
     let pixels: String
 
     private enum CodingKeys: CodingKey {
-        case width, height, binning, coding, cuts, section, planes, current, interval, stretch, colours, drag, inverted, local, pixelGrid, skyGrid, compass, sky, axis
+        case width, height, binning, coding, cuts, section, planes, current, interval, stretch, colours, drag, inverted, local, pixelGrid, skyGrid, compass, sky, aperture, axis
     }
 
-    init?(_ planes: [FITSPlane], titles: [String] = [""], current: Int = 0, isInteger: Bool, header: FITSHeader, axis: SpectralAxis.Parameters?, options: RenderOptions) {
+    init?(_ planes: [FITSPlane], titles: [String] = [""], current: Int = 0, isInteger: Bool, header: FITSHeader, axis: SpectralAxis.Parameters?, options: RenderOptions, aperture: Bool = false) {
+        self.aperture = aperture
         guard let plane = planes.first else { return nil }
         let values = planes.count == 1 ? plane.pixels : planes.flatMap(\.pixels)
         let finite = values.lazy.filter(\.isFinite)

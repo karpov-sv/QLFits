@@ -212,6 +212,66 @@ final class Tests: XCTestCase {
         XCTAssertNil(try plot(url, hdu: 3))
     }
 
+    func testPixelFile() throws {
+        let times = (0..<40).map { 1500 + Double($0) / 48 }, flags = (0..<40).map { $0 == 3 ? 4.0 : 0 }
+        func light(_ x: Int, _ y: Int, _ row: Int) -> Double {
+            let level = Double(10 + row) + Double((x * 7 + y * 3) % 5) * 0.1
+            // The star, and a brighter neighbour with a gap between them
+            return level + (row == 20 ? 2 : 1) * ([[2, 2]: 100.0, [2, 3]: 40, [3, 2]: 30, [1, 2]: 20][[x, y]] ?? 0) + ([[5, 4]: 300.0, [5, 3]: 50][[x, y]] ?? 0)
+        }
+        let flux = (0..<40).flatMap { row in (0..<5).flatMap { y in (0..<6).map { x in row == 7 ? .nan : light(x, y, row) } } }
+        func file(_ cards: [String] = [], mask: [Double]? = nil) throws -> URL {
+            try write(UUID().uuidString + ".fits") { file, status in
+                self.image(file, [], [], [], &status)
+                self.table(file, [("TIME", "D", "BJD - 2457000, days", times), ("FLUX", "30E", "e-/s", flux), ("QUALITY", "J", "", flags)], rows: 40, name: "PIXELS", &status)
+                for card in ["TDIM2   = '(6,5)'", "1CTYP2  = 'RA---TAN'", "2CTYP2  = 'DEC--TAN'", "1CRPX2  = 3.0", "2CRPX2  = 3.0", "1CRVL2  = 150.0", "2CRVL2  = 20.0", "1CDLT2  = -0.006", "2CDLT2  = 0.006",
+                             "1CRV2P  = 99", "BJDREFI = 2457000", "RA_OBJ  = 150.0", "DEC_OBJ = 20.006"] + cards { ffprec(file, card, &status) }
+                self.table(file, [("TIME", "D", "d", times), ("FLUX", "30E", "", flux)], rows: 40, name: "LISTS", &status)
+                if let mask = mask { self.image(file, [6, 5], mask, ["EXTNAME = 'APERTURE'"], &status) }
+            }
+        }
+        let url = try file(), fits = try FITSFile(url: url)
+        XCTAssertNil(PixelFile(fits.hdus[2], primary: nil))
+        let curve = try XCTUnwrap(fits.pixelCurve(fits.hdus[1])), target = try XCTUnwrap(curve.file.target)
+        XCTAssertEqual(target.x, 2.5, accuracy: 1e-6)
+        XCTAssertEqual(target.y, 3.5, accuracy: 1e-4)
+        // Without the neighbour. The brightest pixel within reach is not the next one
+        XCTAssertEqual(curve.aperture.indices.filter { curve.aperture[$0] }.contains(20), true)
+        XCTAssertFalse(curve.aperture[29] || curve.aperture[23])
+
+        let plot = try XCTUnwrap(self.plot(url, hdu: 1))
+        XCTAssertEqual(plot.series.map(\.isFlagged), [true, false])
+        XCTAssertEqual(plot.series.map(\.x.count), [1, 38])
+        XCTAssertEqual([plot.kind, plot.yLabel], ["Light curve", "FLUX, e-/s"])
+        XCTAssertNotNil(plot.dates)
+
+        // The pixels of the pipeline, and no background to take off
+        let mask = (0..<30).map { [13, 14, 15, 20].contains($0) ? 3.0 : 1 }
+        let own = try XCTUnwrap(self.plot(try file(mask: mask), hdu: 1)).series[1]
+        for (x, y) in zip(own.x, own.y) { XCTAssertEqual(y, x == times[20] ? 380 : 190, accuracy: 1) }
+        let whole = try XCTUnwrap(self.plot(try file(["BACKAPP = T"], mask: mask), hdu: 1)).series[1]
+        XCTAssertEqual(try XCTUnwrap(whole.y.last), 190 + 4 * 49, accuracy: 2)
+
+        let planes = try fits.pixelPlanes(curve, atMost: 200)
+        XCTAssertEqual(planes.planes.count, 40)
+        XCTAssertEqual(planes.titles[1], "image 1 of 40, TIME 1500.0000, 2019-01-16 12:00:00")
+        XCTAssertEqual(planes.planes[1].pixels[14], Float(light(2, 2, 0)))
+        let html = page(url)
+        for part in ["Target pixels 6 × 5, table of 40 rows", "class=\"aperture\"", "pixels outlined below, found around the target, without the background", "median of the images"] { XCTAssertTrue(html.contains(part), part) }
+
+        // Next to a brighter star, it is still of its own one if the position is known
+        let pair: [Double] = [0, 0, 0, 0, 0, 0,  0, 9, 9, 30, 9, 0,  0, 40, 20, 100, 30, 0,  0, 9, 5, 30, 9, 0,  0, 0, 1, 0, 0, 0]
+        let near = PixelFile.aperture(pair, width: 6, height: 5, around: (1.6, 2.5), reach: 0.75), far = PixelFile.aperture(pair, width: 6, height: 5, around: (2.4, 2.5), reach: 1.6)
+        XCTAssertTrue(near[13] && !near[15] && far[15] && !far[13])
+        // A plane, with a star and a moving one in it. A line is not enough for one
+        let xs = (0..<100).map { Double($0 % 10) - 2 }, ys = (0..<100).map { Double($0 / 10) - 7 }
+        var slope = zip(xs, ys).map { 5 + 0.5 * $0 - 0.25 * $1 }
+        (slope[42], slope[43], slope[3]) = (900, 200, .nan)
+        XCTAssertEqual(PixelFile.level(slope, xs, ys), 5, accuracy: 1e-9)
+        XCTAssertEqual(PixelFile.level(Array(slope[20..<30]), Array(xs[20..<30]), Array(ys[20..<30])), 7.5, accuracy: 1e-9)
+        XCTAssertEqual(PixelFile.outline([true, true, false, false], width: 2, height: 2), "M0 1h1M0 2h1M0 1v1M1 1h1M1 2h1M2 1v1")
+    }
+
     func testQualityFlags() throws {
         let time = (0..<100).map(Double.init)
         let flags = time.map { $0 < 10 ? 8.0 : 0 }, values = zip(flux, flags).map { $1 > 0 ? 1000 : $0 }
