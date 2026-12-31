@@ -23,6 +23,8 @@ build/DerivedData/Build/Products/Release/fitsrender file.fits out.html   # or ou
 
 Building registers the built app with LaunchServices, so QuickLook may use the copy in `build/` instead of the installed one; `pluginkit -mvA | grep -i qlfits` tells which. `qlmanage -t` hangs with the thumbnail extension; use Finder or `QLThumbnailGenerator`.
 
+Releases are made by `.github/workflows/release.yml` from a pushed tag, `v` and the `MARKETING_VERSION`, as drafts, signed ad hoc. The tests run on GitHub only then, and the version of Xcode is pinned there. Tags without the `v` are of QLFits 3.
+
 The screenshots of the README are of `M51.fits` and `spec-0266-51602-0155.fits`, kept in `Samples`, which is not in git as the first is copyrighted. To get them again:
 
 ```sh

@@ -1,0 +1,64 @@
+# Runs the tests and makes a draft of a release for a tag as v4.0.0, which has to be the MARKETING_VERSION of project.yml.
+name: Release
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: read
+env:
+  DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
+jobs:
+  release:
+    runs-on: macos-26
+    timeout-minutes: 60
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # All the commits, for the number of the build and the notes
+          fetch-depth: 0
+      - name: Check the version
+        run: |
+          version=$(xcodebuild -project QLFits4.xcodeproj -target QLFits4 -configuration Release -showBuildSettings 2>/dev/null | awk '$1 == "MARKETING_VERSION" { print $3 }')
+          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::The tag is $GITHUB_REF_NAME, and the version of the project is $version"
+            exit 1
+          fi
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+      - name: Test
+        run: xcodebuild -quiet -project QLFits4.xcodeproj -scheme QLFits4 -derivedDataPath build/DerivedData test
+      - name: Build
+        run: |
+          xcodebuild -quiet -project QLFits4.xcodeproj -scheme QLFits4 -configuration Release -derivedDataPath build/DerivedData \
+            -destination "generic/platform=macOS" CURRENT_PROJECT_VERSION="$(git rev-list --count HEAD)" build
+      - name: Pack
+        run: |
+          app=build/DerivedData/Build/Products/Release/QLFits4.app
+          codesign --verify --deep --strict "$app"
+          for name in "$app" "$app"/Contents/PlugIns/*.appex; do
+            lipo "$name/Contents/MacOS/$(basename "${name%.*}")" -verify_arch arm64 x86_64
+          done
+          mkdir -p build/release
+          ditto -c -k --keepParent "$app" "build/release/QLFits-$VERSION.zip"
+          cd build/release
+          shasum -a 256 "QLFits-$VERSION.zip" > "QLFits-$VERSION.zip.sha256"
+      - name: Write the notes
+        run: |
+          # The tags without the v are of the old plugin
+          previous=$(git describe --tags --abbrev=0 --match 'v*' "$GITHUB_REF_NAME^" 2>/dev/null || true)
+          {
+            echo "For macOS 12 and later, on Apple silicon and Intel. The app is not notarised by Apple, so it has to be [allowed to open](https://github.com/$GITHUB_REPOSITORY#installation) the first time."
+            if [ -n "$previous" ]; then
+              printf '\n## Changes since %s\n\n' "$previous"
+              git log --no-merges --reverse --format='- %s' "$previous..$GITHUB_REF_NAME"
+            fi
+          } > build/release/notes.md
+      - name: Make a draft of the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          # Not the repository this one is a fork of
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" --draft --verify-tag --title "QLFits $VERSION" --notes-file build/release/notes.md \
+            "build/release/QLFits-$VERSION.zip" "build/release/QLFits-$VERSION.zip.sha256"

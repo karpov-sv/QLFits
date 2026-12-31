@@ -44,7 +44,18 @@ Extensions: fits, fit, fts, ft, fz, mt, imfits, imfit, uvfits, uvfit, pha, rmf, 
 
 ## Installation
 
-There are no binaries, as these would need a paid Apple developer account. Building takes Xcode and no account at all:
+Download `QLFits-….zip` from [Releases](https://github.com/karpov-sv/QLFits/releases), unpack it and move the app into `/Applications`. It is for both Apple silicon and Intel.
+
+The app is not notarised by Apple, as that needs a paid developer account, so macOS does not open it, nor its previews, when it is downloaded. In Terminal, remove the mark that it was downloaded, and open the app once. macOS does not check the app then, so do this only with one from the page above:
+
+```sh
+xattr -dr com.apple.quarantine /Applications/QLFits4.app
+open /Applications/QLFits4.app
+```
+
+Or try to open it, close the message, then go to **System Settings → Privacy & Security**, scroll down to **Security**, click **Open Anyway** and confirm. Either has to be done once for each version downloaded.
+
+Building it takes Xcode and no account at all:
 
 ```sh
 xcodebuild -project QLFits4.xcodeproj -scheme QLFits4 -configuration Release -derivedDataPath build/DerivedData build
@@ -71,6 +82,16 @@ killall -9 com.apple.quicklook.ThumbnailsAgent
 ```
 
 If some icons still do not change, check that "Show icon preview" is on in the view options of the folder (⌘J), and that `pluginkit -mvA | grep -i qlfits` lists both extensions. If it does not, open the app once.
+
+## Releases
+
+To make a release, set `MARKETING_VERSION` in `project.yml`, run `xcodegen`, commit and push, and then push a tag with the same version:
+
+```sh
+git tag v4.0.0 && git push origin v4.0.0
+```
+
+GitHub runs the tests, builds the app and makes a draft of the release, to be checked and published by hand.
 
 ## License
 
